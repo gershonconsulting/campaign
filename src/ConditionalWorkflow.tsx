@@ -48,6 +48,7 @@ export default function ConditionalWorkflow({
   const destination = (label: string, value: string, change: (value: string) => void) => (
     <Field label={label}>
       <Select
+        label={label}
         value={value}
         onChange={change}
         options={[
@@ -75,6 +76,7 @@ export default function ConditionalWorkflow({
             <>
               <Field label="Start from a template">
                 <Select
+                  label="Start from a template"
                   value={template}
                   onChange={setTemplate}
                   options={workflowTemplates.map((t) => ({ value: t.id, label: t.label }))}
@@ -137,6 +139,7 @@ export default function ConditionalWorkflow({
                   <>
                     <Field label="Entry node">
                       <Select
+                        label="Entry node"
                         value={workflow.entry}
                         onChange={(entry) => onChange({ ...workflow, entry })}
                         options={[{ value: '', label: 'Choose entry' }, ...options]}
@@ -227,6 +230,7 @@ export default function ConditionalWorkflow({
                         <>
                           <Field label="Combine rules">
                             <Select
+                              label="Combine rules"
                               value={n.mode}
                               onChange={(v) => updateNode({ ...n, mode: v as 'all' | 'any' })}
                               options={[
@@ -317,6 +321,7 @@ export default function ConditionalWorkflow({
                         <>
                           <Field label="Action">
                             <Select
+                              label="Action"
                               value={n.action}
                               onChange={(v) => updateNode({ ...n, action: v as Action })}
                               options={Object.entries(actions).map(([value, label]) => ({
@@ -413,6 +418,7 @@ export default function ConditionalWorkflow({
                   (f) => (
                     <Field key={f} label={conditions[f]}>
                       <Select
+                        label={conditions[f]}
                         value={scenario[f] === undefined ? '' : String(scenario[f])}
                         onChange={(v) => updateScenario(f, v)}
                         options={[
