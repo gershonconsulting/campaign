@@ -64,6 +64,7 @@ import {
 } from './store';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
 import Sequence from './Sequence';
+import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
 import { exportCsv } from './export';
@@ -194,6 +195,10 @@ export default function App() {
     change((d) => ({ ...d, campaigns: d.campaigns.map((x) => (x.id === c.id ? c : x)) }));
   async function lifecycle(c: Campaign, status: Campaign['status']) {
     if (status === 'Running') {
+      if (c.conditionalWorkflow) {
+        notify('Conditional workflows are preview only. No campaign was started.');
+        return;
+      }
       const errors = validateCampaign(c, data!);
       if (errors.length) {
         notify(errors[0]);
@@ -1299,7 +1304,7 @@ function CampaignDetail({
         <Button
           primary
           onClick={() => onLifecycle(campaign.status === 'Running' ? 'Paused' : 'Running')}
-          disabled={campaign.status === 'Archived' || data.settings.killSwitch}
+          disabled={campaign.status === 'Archived' || data.settings.killSwitch || (campaign.status !== 'Running' && !!campaign.conditionalWorkflow)}
         >
           {campaign.status === 'Running' ? <Pause size={16} /> : <Play size={16} />}{' '}
           {campaign.status === 'Running'
@@ -1342,6 +1347,9 @@ function CampaignDetail({
         <button className={tab === 'Sequence' ? 'active' : ''} onClick={() => setTab('Sequence')}>
           Sequence
         </button>
+        <button className={tab === 'Conditional' ? 'active' : ''} onClick={() => setTab('Conditional')}>
+          Conditional workflow
+        </button>
         <button className={tab === 'Lists' ? 'active' : ''} onClick={() => setTab('Lists')}>
           Prospect lists
         </button>
@@ -1358,6 +1366,14 @@ function CampaignDetail({
           campaign={campaign}
           onChange={(steps) => onUpdate({ ...campaign, steps })}
           onTemplate={() => setTemplate(true)}
+        />
+      )}
+      {tab === 'Conditional' && (
+        <ConditionalWorkflow
+          key={campaign.id}
+          workflow={campaign.conditionalWorkflow}
+          onChange={(conditionalWorkflow) => onUpdate({ ...campaign, conditionalWorkflow })}
+          locked={campaign.status !== 'Draft' || !!campaign.startedAt}
         />
       )}
       {tab === 'Prospects' && (
