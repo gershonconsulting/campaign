@@ -1,23 +1,34 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-11-23
-
-## State
-Research + specification phase. No code yet.
+Last updated: 2026-11-26 (America/La_Paz)
 
 ## Done ✅
-- ✅ Botdog reviewed page by page (dashboard, campaigns, 5-step wizard, sequence builder, contacts, inbox, all settings, team dashboard, integrations)
-- ✅ 44 screenshots stored, prospect names/messages blurred (repo is public)
-- ✅ "How Botdog works without an extension" research (cloud session via li_at cookie or credentials, proxy per account, most likely built on Unipile)
-- ✅ Full specification v1.0 (docs/SPECIFICATION.md)
+- ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
+- ✅ App no longer seeds fictional campaigns, contacts, sender cards, inbox or activity.
+- ✅ Real local imports/drafts survive cleanup; simulated delivery history is removed.
+- ✅ No simulated local Start/Reply success or invented sender health scores.
+- ✅ Three list types: own Radar (dynamic), CSV (static), Sales Navigator URL (dynamic).
+- ✅ Dynamic draft lists refresh hourly and append new matches without duplicates.
+- ✅ CSV mapping controls/cards: red when unmapped, green when mapped; text labels too.
+- ✅ Intake: ownership checks, shared provider limiter, source leases and revision checks.
+- ✅ Local: 54 Node tests passed; 2 multi-connection tests run separately in PostgreSQL CI.
+- ✅ Two mocked server tests pass; production build passes.
 
 ## Open ❌
-- ❌ Decide LinkedIn execution provider (Unipile recommended) and open account
-- ❌ Decide Supabase project (reuse Radar's or new)
-- ❌ M1–M5 build (see spec §13)
-- ❌ Make this repo private (it contains Gershon campaign data in screenshots, even if blurred)
+- ❌ Review and deploy real-list preparation changes; confirm Radar email ownership mapping.
+- ❌ Browser verification of mapping colours (file chooser session expired).
+- ❌ M3: real provider dispatch, normalized live intake, send intent and five-prospect pilot.
+- ❌ M4: webhooks, reconcile, inbox, reconnect and connection click-through.
+- ❌ M5: running-campaign source integration/write-back, metrics and daily report.
+- ❌ M6: production deployment via workflow, login/membership and health verification.
+- ❌ Rotate the Unipile test key in Vault before go-live (Claude).
 
-## Known issues
-- A test draft "New campaign" (0 contacts, not started) was created in Botdog during the review — can be deleted.
+## Decisions / limits
+- Confirmed by Olivier: own Radar account; hourly refresh adds new matching prospects.
+- List intake currently accepts drafts only; real data never enters the simulation engine.
+- No production migration, deployment, provider request, invitation or message in this change.
+- Browser Start/Reply stay gated pending live-engine acceptance.
+- Details: docs/REAL-CAMPAIGN-LISTS.md. Existing bundle size warning remains.
 
-## Deploy route (planned)
-GitHub Actions → Cloudflare Pages (campaign.gershon.ai) + Supabase migrations.
+## Deploy route
+Cloudflare Pages project: gershon-campaign; domain: campaign.gershon.ai.
+Use .github/workflows/deploy.yml at M6 only. No direct uploads or setup commands for Olivier.
