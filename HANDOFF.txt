@@ -1,7 +1,7 @@
 ================================================================
 HANDOFF.txt  -  campaign
 Written by: Claude (nightly push) - token-limit handoff protocol
-Date: 2026-11-27
+Date: 2026-11-27 (updated 2026-12-01 after #7/#10 merges)
 Reason: Another AI can continue this work from this file alone.
 ================================================================
 
@@ -29,14 +29,34 @@ Repo files on main (2026-11-27): README.md, STATUS.md,
 ----------------------------------------------------------------
 Hosting     : Cloudflare Pages (campaign.gershon.ai) + Supabase
 Deploy      : GitHub Actions -> Cloudflare Pages + Supabase migrations
-              (planned; no workflow exists; workflow files cannot be
-              written from the cloud, Charles adds them in the web UI)
+              deploy.yml + validate.yml exist on codex/campaign-operator-
+              preview (deploy = manual dispatch). Workflow files cannot be
+              written from the cloud; Charles edits them in the web UI.
 LinkedIn execution provider: Unipile recommended, NOT decided
 Default branch: main
 Secrets     : names only, values in 1Password (none in repo)
 
 3. DONE  [DONE]
 ----------------------------------------------------------------
+2026-12-01 (approved by Olivier in chat, "All 16"):
+✅ #7 real prospect lists merged into codex/campaign-operator-preview
+   (squash ace4db8; merged 02:20 UTC).
+✅ #7 migration 202611250001_campaign_lists.sql applied (additive only:
+   campaign_list_sources table + RLS + 4 service-only RPCs) to the
+   Supabase project "radar", which already holds the campaign_workspace
+   and campaign_engine migrations. No Supabase preview branch exists.
+✅ #10 conditional workflow preview (no-send) merged via #11 into
+   codex/campaign-operator-preview (squash 4d1e801). #10 was closed as
+   superseded because the #7 squash made its stacked history conflict.
+✅ Tests: pnpm test 63 passed / 2 skipped / 0 failed; CI app +
+   engine-postgres green on #11.
+❌ Deploy NOT done: campaign.gershon.ai still serves the Nov 23 build.
+   Route = .github/workflows/deploy.yml (manual workflow_dispatch,
+   GitHub environment "production"). Cloud sessions cannot dispatch it.
+   Needs: vars VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY; secrets
+   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (Charles to confirm/set).
+❌ Edge functions campaign-lists / campaign-list-sync not deployed.
+Earlier:
 - Botdog reviewed page by page (2026-11-23), screenshots stored (blurred)
 - Research on how Botdog runs without an extension
 - Full specification v1.0
@@ -44,16 +64,14 @@ Secrets     : names only, values in 1Password (none in repo)
 4. PENDING  [TODO]
 ----------------------------------------------------------------
 - Decide LinkedIn execution provider and open the account
-- Decide Supabase project (reuse Radar's or a new one)
+- Supabase: campaign tables currently live in the "radar" project; confirm
+  this is the intended long-term home (no separate campaign project)
 - Build milestones M1-M5 (spec section 13)
 - Make the repo PRIVATE (screenshots hold Gershon campaign data, the
   repo is currently PUBLIC)
-- OPEN PRs, do not touch their branches without Olivier's OK:
-    #1 "Add working Campaign preview with Radar styling and core
-        outreach workflows"  (branch codex/campaign-operator-preview)
-    #7 "Remove fake app data and add real prospect lists with mapping
-        indicators"  (branch codex/real-campaign-lists)
-  Review order not recorded; #7 builds on a preview like #1.
+- App code lives on branch codex/campaign-operator-preview (not main).
+  #7 and #10 (via #11) are merged there. Run deploy.yml on that branch
+  once Olivier OKs a preview/production deploy (STATUS says M6).
 
 5. MISSING / NOT BUILT
 ----------------------------------------------------------------
@@ -65,8 +83,11 @@ Secrets     : names only, values in 1Password (none in repo)
 
 7. NEXT ACTION - START HERE
 ----------------------------------------------------------------
-  -> Ask Olivier to decide the LinkedIn provider (Unipile recommended),
-     make the repo private, then review PR #1 and PR #7.
+  -> Charles: confirm the 4 production-environment values above, then
+     dispatch "Deploy Campaign to Cloudflare Pages" on
+     codex/campaign-operator-preview and check the Conditional workflow
+     and Prospect lists tabs load (no sends).
+  -> Make the repo private.
 
 8. GOTCHAS
 ----------------------------------------------------------------
@@ -80,7 +101,7 @@ Secrets     : names only, values in 1Password (none in repo)
 ----------------------------------------------------------------
 Olivier Attia - oattia@gmail.com | report@gershonconsulting.com
 
-Last updated 2026-11-27 by nightly push
+Last updated 2026-12-01 by Claude (merge of #7/#10)
 ================================================================
 END OF HANDOFF
 ================================================================
