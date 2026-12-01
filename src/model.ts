@@ -1,3 +1,4 @@
+import type { Workflow } from './workflow.ts';
 import type { ProspectList } from '../supabase/functions/_shared/prospect-lists.ts';
 export type Status = 'Draft' | 'Running' | 'Paused' | 'Completed' | 'Archived';
 export type StepType =
@@ -32,6 +33,7 @@ export type Campaign = {
   workDays: number[];
   autoFeed: boolean;
   prospectLists?: ProspectList[];
+  conditionalWorkflow?: Workflow;
 };
 export type Person = {
   id: string;
