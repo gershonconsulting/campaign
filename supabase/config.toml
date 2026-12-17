@@ -18,7 +18,7 @@ verify_jwt = false
 
 [functions.campaign-worker]
 verify_jwt = false
-# Dedicated scheduler secret verified by the handler; M2 is dry-run only.
+# Dedicated scheduler secret verified by the handler; live only with CAMPAIGN_SENDING_ENABLED=true.
 
 [functions.campaign-lists]
 verify_jwt = false

@@ -1,0 +1,187 @@
+import { engineHandler } from '../_shared/campaign-engine.ts';
+
+function assert(condition: unknown, message = 'Assertion failed'): asserts condition {
+  if (!condition) throw new Error(message);
+}
+
+// The live worker against a fake database and a fake provider. Every HTTP call
+// is intercepted; nothing leaves the process and no real credential exists.
+type Provider = (url: URL, body: any) => Response | Promise<Response>;
+async function run(actions: Record<string, unknown>[], provider: Provider) {
+  const keys = [
+    'CAMPAIGN_CRON_SECRET',
+    'CAMPAIGN_SENDING_ENABLED',
+    'SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
+    'UNIPILE_API_KEY',
+  ];
+  const original = keys.map((key) => Deno.env.get(key));
+  const fetchOriginal = globalThis.fetch;
+  const secret = 'fake-scheduler-secret-for-isolated-tests-only';
+  const rpcs: { name: string; args: any }[] = [];
+  const provided: { url: URL; body: any }[] = [];
+  const logs: string[] = [];
+  const consoleOriginal = { info: console.info, error: console.error };
+  console.info = (...a) => void logs.push(JSON.stringify(a));
+  console.error = (...a) => void logs.push(JSON.stringify(a));
+  const queue = [...actions];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (url.origin === 'https://api.unipile.com') {
+      assert(new Headers(init?.headers).get('X-API-KEY') === 'fake-test-credential');
+      provided.push({ url, body });
+      return provider(url, body);
+    }
+    assert(url.origin === 'https://database.example.test', 'Unexpected host');
+    const name = url.pathname.split('/').at(-1)!;
+    rpcs.push({ name, args: body });
+    if (name === 'campaign_engine_claim') {
+      assert(body.p_live === true, 'Live worker must ask for live work');
+      return Response.json(queue.shift() ?? null);
+    }
+    if (name === 'campaign_engine_dispatch_begin')
+      return Response.json(
+        body.p_action === 'refused-action'
+          ? { refused: 'pilot' }
+          : {
+              intent: `intent-${body.p_action}`,
+              type: body.p_action.startsWith('invite') ? 'invite' : 'message',
+              account: 'acc_fake123',
+              provider_id: 'ACoA_fake',
+              chat_id: body.p_action === 'followup-action' ? 'chat_fake' : null,
+              text: 'PRIVATE-TEXT for this person',
+            },
+      );
+    assert(name !== 'campaign_engine_reserve_provider', 'Queue actions must not reserve twice');
+    return Response.json(true);
+  };
+  try {
+    Deno.env.set('CAMPAIGN_CRON_SECRET', secret);
+    Deno.env.set('CAMPAIGN_SENDING_ENABLED', 'true');
+    Deno.env.set('SUPABASE_URL', 'https://database.example.test');
+    Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'fake-service-key');
+    Deno.env.set('UNIPILE_API_KEY', 'fake-test-credential');
+    const response = await engineHandler('worker')(
+      new Request('https://engine.example.test', {
+        method: 'POST',
+        headers: { 'x-campaign-cron-secret': secret },
+      }),
+    );
+    const text = await response.text();
+    return { status: response.status, text, result: JSON.parse(text), rpcs, provided, logs };
+  } finally {
+    globalThis.fetch = fetchOriginal;
+    Object.assign(console, consoleOriginal);
+    keys.forEach((key, i) =>
+      original[i] === undefined ? Deno.env.delete(key) : Deno.env.set(key, original[i]!),
+    );
+  }
+}
+const live = (id: string, type: string) => ({
+  id,
+  claim_token: `token-${id}`,
+  type,
+  mode: 'live',
+  account: 'acc_fake123',
+  public_id: 'fake-person',
+});
+const names = (r: { rpcs: { name: string }[] }) =>
+  r.rpcs.map((x) => x.name.replace('campaign_engine_', '')).join(',');
+
+Deno.test('live lookup, invitation, first message and follow-up use the right routes', async () => {
+  const r = await run(
+    [
+      live('lookup-action', 'lookup'),
+      live('invite-action', 'invite'),
+      live('message-action', 'message'),
+      live('followup-action', 'message'),
+    ],
+    (url) => {
+      if (url.pathname.endsWith('/users/fake-person'))
+        return Response.json({ id: 'ACoA_fake', specifics: { network_distance: 'SECOND_DEGREE' } });
+      if (url.pathname.endsWith('/relation-requests'))
+        return Response.json({ object: 'RelationRequest', id: 'SENT_fake' }, { status: 201 });
+      if (url.pathname.endsWith('/chats/send'))
+        return Response.json({ chat_id: 'chat_new', message_id: 'msg_1' });
+      return Response.json({ message_id: 'msg_2' });
+    },
+  );
+  assert(r.status === 200 && r.result.mode === 'live');
+  assert(r.result.actions.map((a: any) => a.outcome).join(',') === 'done,sent,sent,sent');
+  // The intent is always written before the provider write, and confirmed after.
+  assert(
+    names(r) ===
+      'claim,complete,claim,dispatch_begin,dispatch_confirm,claim,dispatch_begin,dispatch_confirm,claim,dispatch_begin,dispatch_confirm,claim',
+    names(r),
+  );
+  const lookup = r.rpcs[1].args;
+  assert(lookup.p_result.provider_id === 'ACoA_fake');
+  assert(lookup.p_result.network_distance === 'SECOND_DEGREE');
+  assert(r.provided[1].body.user_id === 'ACoA_fake' && r.provided[1].body.message);
+  assert(Array.isArray(r.provided[2].body.users_ids), 'users_ids must be an array');
+  assert(r.provided[3].url.pathname.endsWith('/chats/chat_fake/messages/send'));
+  const confirms = r.rpcs.filter((x) => x.name.endsWith('dispatch_confirm')).map((x) => x.args);
+  assert(confirms[0].p_result.invite_id === 'SENT_fake');
+  assert(confirms[1].p_result.chat_id === 'chat_new');
+  assert(confirms[2].p_result.chat_id === 'chat_fake');
+  // Message text reaches the provider only: never the response, logs or database calls.
+  const leak = r.text + r.logs.join('') + JSON.stringify(r.rpcs);
+  assert(!leak.includes('PRIVATE-TEXT') && !leak.includes('fake-test-credential'));
+});
+
+Deno.test('a refused intent sends nothing', async () => {
+  const r = await run([live('refused-action', 'invite')], () => {
+    throw new Error('The provider must not be called');
+  });
+  assert(r.result.actions[0].outcome === 'refused:pilot');
+  assert(r.provided.length === 0);
+  assert(names(r) === 'claim,dispatch_begin,claim');
+});
+
+Deno.test('a definite provider refusal releases the intent and uses the retry rules', async () => {
+  const limited = await run([live('invite-action', 'invite')], () =>
+    Response.json(
+      { type: 'api/rate_limit', message: 'We only allow 10 requests. Retry in 12 seconds.' },
+      { status: 429 },
+    ),
+  );
+  assert(limited.result.actions[0].outcome === 'not_sent');
+  assert(names(limited) === 'claim,dispatch_begin,dispatch_release,retry,claim', names(limited));
+  assert(limited.rpcs[3].args.p_status === 429 && limited.rpcs[3].args.p_retry_seconds === 12);
+  const restricted = await run([live('message-action', 'message')], () =>
+    Response.json({ type: 'provider/access_restricted' }, { status: 403 }),
+  );
+  assert(restricted.rpcs[3].args.p_code === 'provider/access_restricted');
+  assert(limited.provided.length === 1 && restricted.provided.length === 1, 'One attempt only');
+});
+
+Deno.test('server errors, network failures and timeouts on a send are never retried', async () => {
+  for (const provider of [
+    () => Response.json({ message: 'upstream' }, { status: 502 }),
+    () => Promise.reject(new TypeError('connection reset')),
+    () => Promise.reject(new DOMException('timed out', 'TimeoutError')),
+  ] as Provider[]) {
+    const r = await run([live('invite-action', 'invite')], provider);
+    assert(r.result.actions[0].outcome === 'ambiguous');
+    assert(names(r) === 'claim,dispatch_begin,dispatch_ambiguous,claim', names(r));
+    assert(r.provided.length === 1, 'Exactly one provider attempt');
+  }
+});
+
+Deno.test(
+  'a failed read is retried through the queue; a profile without identity fails',
+  async () => {
+    const down = await run([live('lookup-action', 'lookup')], () =>
+      Response.json({}, { status: 503 }),
+    );
+    assert(down.result.actions[0].outcome === 'retry');
+    assert(names(down) === 'claim,retry,claim' && down.rpcs[1].args.p_status === 503);
+    const empty = await run([live('lookup-action', 'lookup')], () => Response.json({}));
+    assert(empty.rpcs[1].args.p_status === 404);
+    const offline = await run([live('lookup-action', 'lookup')], () =>
+      Promise.reject(new TypeError('offline')),
+    );
+    assert(offline.rpcs[1].args.p_status === 503);
+  },
+);

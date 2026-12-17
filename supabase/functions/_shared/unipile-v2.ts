@@ -56,17 +56,54 @@ export function accountId(override?: string) {
   return id;
 }
 
+/** `reserved: true` only when the caller already took a token from the database limiter. */
+export interface CallOptions {
+  reserved?: boolean;
+}
+
+/**
+ * Every provider request passes the shared database limiter (8 per rolling 60 s).
+ * Queue actions reserve at claim time and list intake reserves before reading, so
+ * they pass `reserved`. Everything else (status, hosted auth, account checks)
+ * reserves here and is refused locally, as a 429, when the window is full.
+ */
+async function reserve() {
+  const url = Deno.env.get('SUPABASE_URL'),
+    service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !service) throw new Error('Provider limiter is not configured.');
+  const res = await fetch(`${url}/rest/v1/rpc/campaign_engine_reserve_provider`, {
+    method: 'POST',
+    headers: {
+      apikey: service,
+      Authorization: `Bearer ${service}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+    signal: AbortSignal.timeout(10000),
+  });
+  const wait = res.ok ? await res.json() : null;
+  if (typeof wait !== 'number') throw new Error('Provider limiter is unavailable.');
+  if (wait > 0)
+    throw new UnipileError(429, 'limiter/local', 'Provider request limit reached.', wait);
+}
+
 export async function call<T = unknown>(
   account: string,
   path: string,
   init: RequestInit = {},
+  options: CallOptions = {},
 ): Promise<T> {
-  return request<T>(`${encodeURIComponent(account)}/${path.replace(/^\//, '')}`, init);
+  return request<T>(`${encodeURIComponent(account)}/${path.replace(/^\//, '')}`, init, options);
 }
 
 /** Platform endpoints (accounts and hosted auth) are not account-prefixed. */
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  options: CallOptions = {},
+): Promise<T> {
   const key = await apiKey();
+  if (!options.reserved) await reserve();
   const res = await fetch(`${BASE}/${path}`, {
     ...init,
     headers: {
@@ -155,31 +192,55 @@ export async function checkAccount(account: string) {
   return { connected: true, sampleChats: Array.isArray(r.data) ? r.data.length : 0 };
 }
 
-export const getUser = (account: string, publicId: string) =>
-  call<LinkedInUser>(account, `users/${encodeURIComponent(publicId)}?variant=linkedin_classic`);
+export const getUser = (account: string, publicId: string, options?: CallOptions) =>
+  call<LinkedInUser>(
+    account,
+    `users/${encodeURIComponent(publicId)}?variant=linkedin_classic`,
+    {},
+    options,
+  );
 
 /** Connection request. LinkedIn caps the note at 300 characters. */
-export function sendInvitation(account: string, providerId: string, note?: string) {
+export function sendInvitation(
+  account: string,
+  providerId: string,
+  note?: string,
+  options?: CallOptions,
+) {
   if (note && note.length > 300) throw new Error('Invitation note exceeds 300 characters.');
-  return call<{ object: string; id: string }>(account, 'users/me/relation-requests', {
-    method: 'POST',
-    body: JSON.stringify({ user_id: providerId, ...(note ? { message: note } : {}) }),
-  });
+  return call<{ object: string; id: string }>(
+    account,
+    'users/me/relation-requests',
+    {
+      method: 'POST',
+      body: JSON.stringify({ user_id: providerId, ...(note ? { message: note } : {}) }),
+    },
+    options,
+  );
 }
 
 /** First message to a 1st-degree connection. users_ids MUST be an array. */
-export const startChat = (account: string, providerId: string, text: string) =>
-  call<{ chat_id: string; message_id: string }>(account, `inboxes/${INBOX}/chats/send`, {
-    method: 'POST',
-    body: JSON.stringify({ text, users_ids: [providerId] }),
-  });
+export const startChat = (
+  account: string,
+  providerId: string,
+  text: string,
+  options?: CallOptions,
+) =>
+  call<{ chat_id: string; message_id: string }>(
+    account,
+    `inboxes/${INBOX}/chats/send`,
+    { method: 'POST', body: JSON.stringify({ text, users_ids: [providerId] }) },
+    options,
+  );
 
 /** Reply in an existing chat (documented, not yet live-tested). */
-export const sendInChat = (account: string, chatId: string, text: string) =>
-  call(account, `chats/${encodeURIComponent(chatId)}/messages/send`, {
-    method: 'POST',
-    body: JSON.stringify({ text }),
-  });
+export const sendInChat = (account: string, chatId: string, text: string, options?: CallOptions) =>
+  call<{ message_id?: string; id?: string }>(
+    account,
+    `chats/${encodeURIComponent(chatId)}/messages/send`,
+    { method: 'POST', body: JSON.stringify({ text }) },
+    options,
+  );
 
 export const listChats = (account: string, cursor?: string) =>
   call<{ data: unknown[]; next_cursor?: string }>(

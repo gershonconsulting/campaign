@@ -1,4 +1,17 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { getUser, sendInChat, sendInvitation, startChat, UnipileError } from './unipile-v2.ts';
+
+type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
+type Claimed = {
+  id: string;
+  claim_token: string;
+  type: 'lookup' | 'visit' | 'invite' | 'message' | 'reply';
+  mode: 'dry_run' | 'live';
+  account?: string;
+  public_id?: string;
+};
+// The claim already took this action's token from the database limiter.
+const RESERVED = { reserved: true };
 
 /** Scheduler-only endpoints. A separate secret is not a user's Supabase token. */
 export function engineHandler(task: 'planner' | 'worker') {
@@ -8,15 +21,15 @@ export function engineHandler(task: 'planner' | 'worker') {
     const supplied = req.headers.get('x-campaign-cron-secret') || '';
     if (!expected || expected.length < 32 || !(await equalSecret(expected, supplied)))
       return new Response('Unauthorized', { status: 401 });
-    // M2 has no provider dispatch implementation, even if an operator flips this.
-    if (Deno.env.get('CAMPAIGN_SENDING_ENABLED') === 'true')
-      return Response.json({ error: 'Live sending is unavailable in M2.' }, { status: 503 });
+    // Kill switch. Anything but the exact string "true" keeps live work untouched:
+    // live senders are not even claimed, so nothing is looked up or sent.
+    const live = Deno.env.get('CAMPAIGN_SENDING_ENABLED') === 'true';
     const db = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
       { auth: { persistSession: false } },
     );
-    const rpc = async (name: string, args = {}) => {
+    const rpc: Rpc = async (name, args = {}) => {
       const { data, error } = await db.rpc(name, args);
       if (error) throw new Error('Engine database operation failed');
       return data;
@@ -24,28 +37,111 @@ export function engineHandler(task: 'planner' | 'worker') {
     try {
       if (task === 'planner') {
         const planned = await rpc('campaign_engine_plan');
-        return Response.json({ mode: 'dry_run', planned });
+        return Response.json({ mode: live ? 'live' : 'dry_run', planned });
       }
-      const results: { id: string; type: string; completed: boolean }[] = [];
+      const results: { id: string; type: string; mode: string; outcome: string }[] = [];
       // Each claim uses the database limiter and a fenced, per-sender lease.
       // A bounded loop finishes well inside the function execution deadline.
       for (let i = 0; i < 8; i++) {
-        const action = await rpc('campaign_engine_claim');
+        const action: Claimed | null = await rpc('campaign_engine_claim', { p_live: live });
         if (!action) break;
-        const completed = await rpc('campaign_engine_complete', {
-          p_action: action.id,
-          p_token: action.claim_token,
-        });
-        results.push({ id: action.id, type: action.type, completed });
+        const outcome =
+          action.mode === 'live'
+            ? await dispatchLive(rpc, action)
+            : (await rpc('campaign_engine_complete', {
+                  p_action: action.id,
+                  p_token: action.claim_token,
+                }))
+              ? 'simulated'
+              : 'released';
+        results.push({ id: action.id, type: action.type, mode: action.mode, outcome });
       }
       // No bodies, prospect details, credentials or raw provider errors in logs.
-      console.info('Campaign dry-run worker', { actions: results.length });
-      return Response.json({ mode: 'dry_run', actions: results });
+      console.info('Campaign worker', { live, actions: results.length });
+      return Response.json({ mode: live ? 'live' : 'dry_run', actions: results });
     } catch {
       console.error('Campaign engine database operation failed');
       return Response.json({ error: 'Engine database operation failed' }, { status: 500 });
     }
   };
+}
+
+/**
+ * One live action. Reads (lookup, visit) are safe to retry. Writes (invite,
+ * message) follow intent → send → confirm, and are NEVER retried unless the
+ * provider gave a definite "not sent" answer.
+ */
+export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
+  const claim = { p_action: action.id, p_token: action.claim_token };
+  const retry = (error: unknown) => {
+    const known = error instanceof UnipileError;
+    return rpc('campaign_engine_retry', {
+      ...claim,
+      p_status: known ? error.status : 503,
+      p_code: known ? error.code : 'network',
+      p_retry_seconds: (known && error.retryAfterSeconds) || null,
+    });
+  };
+  if (!action.account) throw new Error('Engine database operation failed');
+  if (action.type === 'lookup' || action.type === 'visit') {
+    try {
+      const user = await getUser(action.account, action.public_id!, RESERVED);
+      if (typeof user.id !== 'string' || !user.id)
+        throw new UnipileError(404, 'provider/not_found', 'Profile has no provider identity.');
+      await rpc('campaign_engine_complete', {
+        ...claim,
+        p_result: {
+          provider_id: user.id,
+          network_distance: user.specifics?.network_distance || 'UNKNOWN',
+        },
+      });
+      return 'done';
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Engine database operation failed')
+        throw error;
+      await retry(error);
+      return 'retry';
+    }
+  }
+  const send = await rpc('campaign_engine_dispatch_begin', claim);
+  if (!send?.intent) return `refused:${send?.refused || 'unknown'}`;
+  // The intent is committed. From here a crash or timeout is "ambiguous".
+  let result: Record<string, unknown>;
+  try {
+    if (send.type === 'invite') {
+      const sent = await sendInvitation(
+        send.account,
+        send.provider_id,
+        send.text || undefined,
+        RESERVED,
+      );
+      result = { invite_id: sent.id };
+    } else if (send.chat_id) {
+      const sent = await sendInChat(send.account, send.chat_id, send.text, RESERVED);
+      result = { chat_id: send.chat_id, message_id: sent.message_id || sent.id };
+    } else {
+      const sent = await startChat(send.account, send.provider_id, send.text, RESERVED);
+      result = { chat_id: sent.chat_id, message_id: sent.message_id };
+    }
+  } catch (error) {
+    // The provider answered and refused (4xx, 429): definitely not sent.
+    if (error instanceof UnipileError && error.status >= 400 && error.status < 500) {
+      await rpc('campaign_engine_dispatch_release', { p_intent: send.intent });
+      await retry(error);
+      return 'not_sent';
+    }
+    // Timeout, network failure or 5xx: it may have been sent. Do not retry.
+    await rpc('campaign_engine_dispatch_ambiguous', { p_intent: send.intent });
+    return 'ambiguous';
+  }
+  try {
+    await rpc('campaign_engine_dispatch_confirm', { p_intent: send.intent, p_result: result });
+  } catch {
+    // Sent, but recording it failed. The open intent blocks any second send and
+    // the planner turns it into "ambiguous" for reconciliation.
+    return 'sent_unrecorded';
+  }
+  return 'sent';
 }
 
 async function equalSecret(a: string, b: string) {
