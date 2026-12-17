@@ -21,7 +21,8 @@ Last updated: 2026-12-17
 - ✅ Per-contact text per step, and an exact-text preview that sends nothing.
 - ✅ List → engine campaign intake with dedup across campaigns.
 - ✅ Every provider call goes through the database limiter.
-- ✅ Tests: 77 Node passed (2 PostgreSQL-only skipped locally), 7 Deno passed, build passes.
+- ✅ Kill switch and scheduler secret live in the database (no dashboard setting).
+- ✅ Tests: 78 Node passed (2 PostgreSQL-only skipped locally), 8 Deno passed, build passes.
 
 ## Open ❌
 - ❌ Apply migrations and deploy functions (needs the Campaign Supabase project decision).

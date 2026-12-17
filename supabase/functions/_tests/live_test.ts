@@ -7,7 +7,12 @@ function assert(condition: unknown, message = 'Assertion failed'): asserts condi
 // The live worker against a fake database and a fake provider. Every HTTP call
 // is intercepted; nothing leaves the process and no real credential exists.
 type Provider = (url: URL, body: any) => Response | Promise<Response>;
-async function run(actions: Record<string, unknown>[], provider: Provider) {
+async function run(
+  actions: Record<string, unknown>[],
+  provider: Provider,
+  enabled = true,
+  brake = false,
+) {
   const keys = [
     'CAMPAIGN_CRON_SECRET',
     'CAMPAIGN_SENDING_ENABLED',
@@ -36,7 +41,13 @@ async function run(actions: Record<string, unknown>[], provider: Provider) {
     assert(url.origin === 'https://database.example.test', 'Unexpected host');
     const name = url.pathname.split('/').at(-1)!;
     rpcs.push({ name, args: body });
+    if (name === 'campaign_engine_config')
+      return Response.json({ sending_enabled: enabled, pilot_mode: true });
     if (name === 'campaign_engine_claim') {
+      if (!enabled || brake) {
+        assert(body.p_live === false, 'Switch off: live work must not be requested');
+        return Response.json(null);
+      }
       assert(body.p_live === true, 'Live worker must ask for live work');
       return Response.json(queue.shift() ?? null);
     }
@@ -58,7 +69,8 @@ async function run(actions: Record<string, unknown>[], provider: Provider) {
   };
   try {
     Deno.env.set('CAMPAIGN_CRON_SECRET', secret);
-    Deno.env.set('CAMPAIGN_SENDING_ENABLED', 'true');
+    if (brake) Deno.env.set('CAMPAIGN_SENDING_ENABLED', 'false');
+    else Deno.env.delete('CAMPAIGN_SENDING_ENABLED');
     Deno.env.set('SUPABASE_URL', 'https://database.example.test');
     Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'fake-service-key');
     Deno.env.set('UNIPILE_API_KEY', 'fake-test-credential');
@@ -87,7 +99,10 @@ const live = (id: string, type: string) => ({
   public_id: 'fake-person',
 });
 const names = (r: { rpcs: { name: string }[] }) =>
-  r.rpcs.map((x) => x.name.replace('campaign_engine_', '')).join(',');
+  r.rpcs
+    .map((x) => x.name.replace('campaign_engine_', ''))
+    .filter((n) => n !== 'config')
+    .join(',');
 
 Deno.test('live lookup, invitation, first message and follow-up use the right routes', async () => {
   const r = await run(
@@ -115,7 +130,7 @@ Deno.test('live lookup, invitation, first message and follow-up use the right ro
       'claim,complete,claim,dispatch_begin,dispatch_confirm,claim,dispatch_begin,dispatch_confirm,claim,dispatch_begin,dispatch_confirm,claim',
     names(r),
   );
-  const lookup = r.rpcs[1].args;
+  const lookup = r.rpcs[2].args;
   assert(lookup.p_result.provider_id === 'ACoA_fake');
   assert(lookup.p_result.network_distance === 'SECOND_DEGREE');
   assert(r.provided[1].body.user_id === 'ACoA_fake' && r.provided[1].body.message);
@@ -148,11 +163,11 @@ Deno.test('a definite provider refusal releases the intent and uses the retry ru
   );
   assert(limited.result.actions[0].outcome === 'not_sent');
   assert(names(limited) === 'claim,dispatch_begin,dispatch_release,retry,claim', names(limited));
-  assert(limited.rpcs[3].args.p_status === 429 && limited.rpcs[3].args.p_retry_seconds === 12);
+  assert(limited.rpcs[4].args.p_status === 429 && limited.rpcs[4].args.p_retry_seconds === 12);
   const restricted = await run([live('message-action', 'message')], () =>
     Response.json({ type: 'provider/access_restricted' }, { status: 403 }),
   );
-  assert(restricted.rpcs[3].args.p_code === 'provider/access_restricted');
+  assert(restricted.rpcs[4].args.p_code === 'provider/access_restricted');
   assert(limited.provided.length === 1 && restricted.provided.length === 1, 'One attempt only');
 });
 
@@ -176,12 +191,27 @@ Deno.test(
       Response.json({}, { status: 503 }),
     );
     assert(down.result.actions[0].outcome === 'retry');
-    assert(names(down) === 'claim,retry,claim' && down.rpcs[1].args.p_status === 503);
+    assert(names(down) === 'claim,retry,claim' && down.rpcs[2].args.p_status === 503);
     const empty = await run([live('lookup-action', 'lookup')], () => Response.json({}));
-    assert(empty.rpcs[1].args.p_status === 404);
+    assert(empty.rpcs[2].args.p_status === 404);
     const offline = await run([live('lookup-action', 'lookup')], () =>
       Promise.reject(new TypeError('offline')),
     );
-    assert(offline.rpcs[1].args.p_status === 503);
+    assert(offline.rpcs[2].args.p_status === 503);
   },
 );
+
+Deno.test('kill switch: database setting off, or the emergency brake, sends nothing', async () => {
+  const never: Provider = () => {
+    throw new Error('The provider must not be called');
+  };
+  for (const [enabled, brake] of [
+    [false, false],
+    [true, true],
+  ] as const) {
+    const r = await run([live('invite-action', 'invite')], never, enabled, brake);
+    assert(r.status === 200 && r.result.mode === 'dry_run');
+    assert(r.result.actions.length === 0 && r.provided.length === 0);
+    assert(names(r) === 'claim');
+  }
+});
