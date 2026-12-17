@@ -61,6 +61,12 @@ test('M3 live dispatch engine', { timeout: 180_000 }, async (t) => {
   `);
   await db.exec(await sql('202611240001_campaign_engine.sql'));
   await db.exec(await sql('202612170001_campaign_engine_live.sql'));
+  await db.exec(
+    `create schema vault; create table vault.decrypted_secrets(name text,decrypted_secret text);`,
+  );
+  await db.exec(await sql('202612170002_campaign_engine_switch.sql'));
+  const switchSending = (on: boolean) =>
+    q('update campaign_engine.engine_settings set sending_enabled=$1', [on]);
 
   type Person = { slug: string; first: string; distance?: string; overrides?: object };
   async function fixture(
@@ -167,6 +173,14 @@ test('M3 live dispatch engine', { timeout: 180_000 }, async (t) => {
       await plan();
       assert.equal(await claim(BASE, false), null);
       assert.equal(await scalar('select public.campaign_engine_claim($1) v', [BASE]), null);
+      // The database switch is off by default: a worker asking for live work gets none.
+      assert.deepEqual(await scalar('select public.campaign_engine_config() v'), {
+        sending_enabled: false,
+        pilot_mode: true,
+      });
+      assert.equal(await claim(BASE, true), null);
+      await switchSending(true);
+      assert.equal(await claim(BASE, false), null);
       const a = await claim(BASE, true);
       assert.equal(a.mode, 'live');
       assert.match(a.account, /^acc_fake/);
@@ -598,6 +612,24 @@ test('M3 live dispatch engine', { timeout: 180_000 }, async (t) => {
       ),
       false,
     );
+  });
+
+  await t.test('scheduler secret is checked against Vault, by digest, 32+ characters', async () => {
+    const ok = (secret: string | null) =>
+      scalar('select public.campaign_engine_cron_ok($1) v', [secret]);
+    const secret = 'fake-vault-scheduler-secret-for-isolated-tests';
+    assert.equal(await ok(secret), false, 'no secret configured');
+    await q(`insert into vault.decrypted_secrets values('campaign_engine_cron_secret','short')`);
+    assert.equal(await ok('short'), false);
+    await q(`update vault.decrypted_secrets set decrypted_secret=$1`, [secret]);
+    assert.equal(await ok(secret), true);
+    assert.equal(await ok(secret + 'x'), false);
+    assert.equal(await ok(null), false);
+    for (const fn of ['campaign_engine_cron_ok(text)', 'campaign_engine_config()'])
+      assert.equal(
+        await scalar(`select has_function_privilege('anon','public.${fn}','execute') v`),
+        false,
+      );
   });
 
   await db.close();

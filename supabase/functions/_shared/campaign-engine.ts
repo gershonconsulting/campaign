@@ -17,13 +17,8 @@ const RESERVED = { reserved: true };
 export function engineHandler(task: 'planner' | 'worker') {
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-    const expected = Deno.env.get('CAMPAIGN_CRON_SECRET');
     const supplied = req.headers.get('x-campaign-cron-secret') || '';
-    if (!expected || expected.length < 32 || !(await equalSecret(expected, supplied)))
-      return new Response('Unauthorized', { status: 401 });
-    // Kill switch. Anything but the exact string "true" keeps live work untouched:
-    // live senders are not even claimed, so nothing is looked up or sent.
-    const live = Deno.env.get('CAMPAIGN_SENDING_ENABLED') === 'true';
+    if (supplied.length < 32) return new Response('Unauthorized', { status: 401 });
     const db = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
@@ -35,6 +30,22 @@ export function engineHandler(task: 'planner' | 'worker') {
       return data;
     };
     try {
+      // The scheduler secret lives in Vault (the cron jobs read the same one). An
+      // Edge Function secret CAMPAIGN_CRON_SECRET, if set, is used instead.
+      const expected = Deno.env.get('CAMPAIGN_CRON_SECRET');
+      const authorised = expected
+        ? expected.length >= 32 && (await equalSecret(expected, supplied))
+        : (await rpc('campaign_engine_cron_ok', { p_secret: supplied })) === true;
+      if (!authorised) return new Response('Unauthorized', { status: 401 });
+    } catch {
+      return new Response('Unauthorized', { status: 401 });
+    }
+    try {
+      // Kill switch: the database setting (default off), which the claim itself
+      // also enforces. CAMPAIGN_SENDING_ENABLED=false is an extra emergency brake.
+      const config = await rpc('campaign_engine_config');
+      const live =
+        config?.sending_enabled === true && Deno.env.get('CAMPAIGN_SENDING_ENABLED') !== 'false';
       if (task === 'planner') {
         const planned = await rpc('campaign_engine_plan');
         return Response.json({ mode: live ? 'live' : 'dry_run', planned });

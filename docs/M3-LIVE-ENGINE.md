@@ -5,7 +5,7 @@ M3 lets the engine send real LinkedIn invitations and messages through Unipile v
 ## Three locks before anything is sent
 
 1. **Live sender record.** A sender is `dry_run` or `live`. A live sender must carry a real `acc_…` account id; a dry-run sender can never carry one. Dry-run and live counters and identities stay separate.
-2. **Kill switch.** The worker only claims live work when `CAMPAIGN_SENDING_ENABLED` is exactly `true`. Otherwise live actions stay in the queue untouched, with no lookup and no send.
+2. **Kill switch.** `sending_enabled` in the database (`campaign_engine.engine_settings`), off by default. The claim itself refuses live work while it is off, whatever the worker asks. `CAMPAIGN_SENDING_ENABLED=false` on the function is an extra emergency brake; the environment alone can never switch sending on. The scheduler secret is checked against the Vault secret `campaign_engine_cron_secret`, so no dashboard setting is needed.
 3. **Pilot mode** (on by default, stored in the database, independent of the kill switch). The allow-list holds at most 5 named contacts. A live campaign cannot start unless every contact is on it, a contact off the list is never claimed, and the last gate before a send refuses it again.
 
 ## How one send works

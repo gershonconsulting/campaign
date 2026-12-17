@@ -14,6 +14,11 @@ const liveMigration = await readFile(
   'utf8',
 );
 
+const switchMigration = await readFile(
+  new URL('../supabase/migrations/202612170002_campaign_engine_switch.sql', import.meta.url),
+  'utf8',
+);
+
 test('normalized PostgreSQL execution engine', { timeout: 180_000 }, async (t) => {
   // Both paths execute the SAME migration and functions. CI also uses a real
   // PostgreSQL server to exercise multiple connections and SKIP LOCKED claims.
@@ -162,6 +167,7 @@ test('normalized PostgreSQL execution engine', { timeout: 180_000 }, async (t) =
     `);
     await db.exec(migration);
     await db.exec(liveMigration);
+    await db.exec(switchMigration);
     await t.test(
       'migration installs every normalized table with RLS and service-only RPCs',
       async () => {
