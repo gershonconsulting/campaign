@@ -137,7 +137,13 @@ export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
   } catch (error) {
     // The provider answered and refused (4xx, 429): definitely not sent.
     if (error instanceof UnipileError && error.status >= 400 && error.status < 500) {
-      await rpc('campaign_engine_dispatch_release', { p_intent: send.intent });
+      // Recorded with the provider's reason; two refusals in a row pause the sender.
+      await rpc('campaign_engine_dispatch_refused', {
+        p_intent: send.intent,
+        p_status: error.status,
+        p_code: error.code,
+        p_detail: error.detail || '',
+      });
       await retry(error);
       return 'not_sent';
     }

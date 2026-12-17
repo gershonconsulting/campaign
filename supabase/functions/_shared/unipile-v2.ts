@@ -41,6 +41,8 @@ export class UnipileError extends Error {
     public code: string,
     message: string,
     public retryAfterSeconds?: number,
+    /** The provider's own short error text. Never contains our request. */
+    public detail?: string,
   ) {
     super(message);
   }
@@ -138,6 +140,7 @@ async function request<T>(
       String(body.type || body.code || 'provider/error'),
       `Unipile request failed (${res.status}).`,
       retry,
+      detail.slice(0, 300),
     );
   }
   return body as T;

@@ -13,6 +13,14 @@ Last updated: 2026-12-17
 - ✅ Local: 54 Node tests passed; 2 multi-connection tests run separately in PostgreSQL CI.
 - ✅ Two mocked server tests pass; production build passes.
 
+## Pilot 01 (2026-12-17) ❌ no invitation sent yet
+- ✅ Engine installed on the Radar database (3 M3 migrations); worker function deployed.
+- ✅ Scheduler: pg_cron jobs campaign-planner (SQL) and campaign-worker (HTTP), every minute.
+- ✅ 5 Radar prospects loaded and allow-listed (Olivier's OK); 5 live lookups succeeded.
+- ❌ Two invitations refused by the provider with 429, reason not recorded; sending switched off.
+- ✅ Fix: refusal reason stored on the intent; two refusals in a row pause the sender.
+- ❌ Next: one diagnostic attempt to read the reason, then decide.
+
 ## Open ❌
 - ❌ Rev## M3 (2026-12-17) ✅ built, ❌ not yet deployed
 - ✅ Live lookup, invitation, first message and follow-up through Unipile v2.
@@ -22,10 +30,10 @@ Last updated: 2026-12-17
 - ✅ List → engine campaign intake with dedup across campaigns.
 - ✅ Every provider call goes through the database limiter.
 - ✅ Kill switch and scheduler secret live in the database (no dashboard setting).
-- ✅ Tests: 78 Node passed (2 PostgreSQL-only skipped locally), 8 Deno passed, build passes.
+- ✅ Tests: 80 Node passed (2 PostgreSQL-only skipped locally), 8 Deno passed, build passes.
 
 ## Open ❌
-- ❌ Apply migrations and deploy functions (needs the Campaign Supabase project decision).
+- ❌ Move the engine from Radar to its own Supabase project later (Olivier chose Radar for the pilot).
 - ❌ Pilot: Olivier approves 5 names and texts; then kill switch on for the pilot only.
 - ❌ Browser screens for per-contact text/preview; Start button still gated.
 - ❌ Browser verification of mapping colours (file chooser session expired).
