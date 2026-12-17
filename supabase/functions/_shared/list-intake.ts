@@ -109,6 +109,7 @@ export async function readList(
     sender.providerId,
     `${source.path}?offset=${offset}&limit=25`,
     { method: 'POST', body: JSON.stringify(source.body) },
+    { reserved: true }, // campaign_list_reserve_provider took the token above
   );
   if (!Array.isArray(response.data))
     throw new IntakeError('Sales Navigator returned an unexpected response.');

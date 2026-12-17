@@ -20,11 +20,23 @@ test('v2 provider contract with a fake server', async (t) => {
   let response: unknown = {};
   let status = 200;
   let headers: Record<string, string> = {};
-  (globalThis as any).Deno = {
-    env: { get: (key: string) => (key === 'UNIPILE_API_KEY' ? 'fake-test-credential' : undefined) },
+  const env: Record<string, string> = {
+    UNIPILE_API_KEY: 'fake-test-credential',
+    SUPABASE_URL: 'https://database.example.test',
+    SUPABASE_SERVICE_ROLE_KEY: 'fake-service-key',
   };
+  (globalThis as any).Deno = { env: { get: (key: string) => env[key] } };
+  // The shared database limiter: seconds to wait, 0 when a request may go now.
+  let limiterWait: unknown = 0;
+  let reservations = 0;
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input));
+    if (url.origin === 'https://database.example.test') {
+      assert.equal(url.pathname, '/rest/v1/rpc/campaign_engine_reserve_provider');
+      assert.equal(new Headers(init.headers).get('authorization'), 'Bearer fake-service-key');
+      reservations++;
+      return Response.json(limiterWait);
+    }
     assert.equal(url.origin, 'https://api.unipile.com');
     assert.equal(new Headers(init.headers).get('X-API-KEY'), 'fake-test-credential');
     requests.push({ url, init, body: init.body ? JSON.parse(String(init.body)) : undefined });
@@ -128,6 +140,37 @@ test('v2 provider contract with a fake server', async (t) => {
         );
       },
     );
+    await t.test('every provider request reserves from the database limiter first', async () => {
+      status = 200;
+      response = { data: [] };
+      const sent = requests.length,
+        reserved = reservations;
+      await listChats(account);
+      await getAccount(account);
+      assert.equal(reservations, reserved + 2);
+      // Queue actions already hold a token from their claim: no second reservation.
+      await getUser(account, 'fake-person', { reserved: true });
+      await sendInvitation(account, 'ACoA_fake', 'Hello', { reserved: true });
+      await startChat(account, 'ACoA_fake', 'Hello', { reserved: true });
+      await sendInChat(account, 'chat_fake', 'Hello', { reserved: true });
+      assert.equal(reservations, reserved + 2);
+      assert.equal(requests.length, sent + 6);
+      // A full window refuses locally, as a retryable 429, without reaching the provider.
+      limiterWait = 17;
+      await assert.rejects(
+        checkAccount(account),
+        (e: unknown) => e instanceof UnipileError && e.status === 429 && e.retryAfterSeconds === 17,
+      );
+      assert.equal(requests.length, sent + 6);
+      // An unavailable or unconfigured limiter fails closed.
+      limiterWait = { message: 'error' };
+      await assert.rejects(getAccount(account), /limiter is unavailable/);
+      delete env.SUPABASE_URL;
+      await assert.rejects(getAccount(account), /limiter is not configured/);
+      assert.equal(requests.length, sent + 6);
+      env.SUPABASE_URL = 'https://database.example.test';
+      limiterWait = 0;
+    });
     await t.test('hosted auth rejects non-HTTPS links', async () => {
       status = 200;
       response = { link: 'javascript:alert(1)' };

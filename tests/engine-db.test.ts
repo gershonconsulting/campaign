@@ -8,6 +8,11 @@ const migration = await readFile(
   new URL('../supabase/migrations/202611240001_campaign_engine.sql', import.meta.url),
   'utf8',
 );
+// M3 is applied on top so every M2 guarantee is re-proven against the live-capable engine.
+const liveMigration = await readFile(
+  new URL('../supabase/migrations/202612170001_campaign_engine_live.sql', import.meta.url),
+  'utf8',
+);
 
 test('normalized PostgreSQL execution engine', { timeout: 180_000 }, async (t) => {
   // Both paths execute the SAME migration and functions. CI also uses a real
@@ -156,23 +161,24 @@ test('normalized PostgreSQL execution engine', { timeout: 180_000 }, async (t) =
       grant select on public.campaign_members to authenticated;
     `);
     await db.exec(migration);
+    await db.exec(liveMigration);
     await t.test(
       'migration installs every normalized table with RLS and service-only RPCs',
       async () => {
         const tables =
           await q(`select relname,relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
         where n.nspname='campaign_engine' and c.relkind='r'`);
-        assert.equal(tables.length, 10);
+        assert.equal(tables.length, 13);
         assert.ok(tables.every((x: any) => x.relrowsecurity));
         assert.equal(
           await scalar(
-            `select has_function_privilege('authenticated','public.campaign_engine_claim(timestamptz)','execute') v`,
+            `select has_function_privilege('authenticated','public.campaign_engine_claim(timestamptz,boolean)','execute') v`,
           ),
           false,
         );
         assert.equal(
           await scalar(
-            `select has_function_privilege('service_role','public.campaign_engine_claim(timestamptz)','execute') v`,
+            `select has_function_privilege('service_role','public.campaign_engine_claim(timestamptz,boolean)','execute') v`,
           ),
           true,
         );

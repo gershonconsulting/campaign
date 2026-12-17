@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-11-26 (America/La_Paz)
+Last updated: 2026-12-17
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -14,20 +14,31 @@ Last updated: 2026-11-26 (America/La_Paz)
 - ✅ Two mocked server tests pass; production build passes.
 
 ## Open ❌
-- ❌ Review and deploy real-list preparation changes; confirm Radar email ownership mapping.
+- ❌ Rev## M3 (2026-12-17) ✅ built, ❌ not yet deployed
+- ✅ Live lookup, invitation, first message and follow-up through Unipile v2.
+- ✅ Dispatch intent committed before every send; ambiguous outcomes never auto-retried.
+- ✅ Pilot mode: 5-name allow-list enforced in the database, separate from the kill switch.
+- ✅ Per-contact text per step, and an exact-text preview that sends nothing.
+- ✅ List → engine campaign intake with dedup across campaigns.
+- ✅ Every provider call goes through the database limiter.
+- ✅ Tests: 77 Node passed (2 PostgreSQL-only skipped locally), 7 Deno passed, build passes.
+
+## Open ❌
+- ❌ Apply migrations and deploy functions (needs the Campaign Supabase project decision).
+- ❌ Pilot: Olivier approves 5 names and texts; then kill switch on for the pilot only.
+- ❌ Browser screens for per-contact text/preview; Start button still gated.
 - ❌ Browser verification of mapping colours (file chooser session expired).
-- ❌ M3: real provider dispatch, normalized live intake, send intent and five-prospect pilot.
-- ❌ M4: webhooks, reconcile, inbox, reconnect and connection click-through.
+- ❌ M4: webhooks, automatic reconcile, reply detection, inbox, reconnect click-through.
 - ❌ M5: running-campaign source integration/write-back, metrics and daily report.
 - ❌ M6: production deployment via workflow, login/membership and health verification.
 - ❌ Rotate the Unipile test key in Vault before go-live (Claude).
 
-## Decisions / limits
+mits
 - Confirmed by Olivier: own Radar account; hourly refresh adds new matching prospects.
 - List intake currently accepts drafts only; real data never enters the simulation engine.
 - No production migration, deployment, provider request, invitation or message in this change.
-- Browser Start/Reply stay gated pending live-engine acceptance.
-- Details: docs/REAL-CAMPAIGN-LISTS.md. Existing bundle size warning remains.
+- Browser Start/Reply stay gated; pilot runs server-side. No follow-ups before M4.
+- Details: docs/M3-LIVE-ENGINE.md, docs/REAL-CAMPAIGN-LISTS.md. Existing bundle size warning remains.
 
 ## Deploy route
 Cloudflare Pages project: gershon-campaign; domain: campaign.gershon.ai.

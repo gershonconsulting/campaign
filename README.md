@@ -5,6 +5,7 @@ Simple LinkedIn drip-campaign platform for Gershon Consulting. It takes prospect
 | Document | What it is |
 |---|---|
 | [docs/SENDING-ENGINE-V1.txt](docs/SENDING-ENGINE-V1.txt) | Current build brief and milestone acceptance criteria (November 24, 2026); takes precedence over the older specification |
+| [docs/M3-LIVE-ENGINE.md](docs/M3-LIVE-ENGINE.md) | Live sending: the three locks, dispatch intents, pilot allow-list, per-person text |
 | [docs/M2-ENGINE.md](docs/M2-ENGINE.md) | Normalized dry-run engine, safety rules and actual simulation evidence |
 | [docs/REAL-CAMPAIGN-LISTS.md](docs/REAL-CAMPAIGN-LISTS.md) | Empty startup, real prospect lists and red/green CSV mapping |
 | [docs/SPECIFICATION.md](docs/SPECIFICATION.md) | Full product and technical spec to build the platform |
