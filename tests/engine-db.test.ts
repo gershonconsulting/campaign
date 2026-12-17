@@ -14,6 +14,10 @@ const liveMigration = await readFile(
   'utf8',
 );
 
+const refusalMigration = await readFile(
+  new URL('../supabase/migrations/202612170003_campaign_engine_refusals.sql', import.meta.url),
+  'utf8',
+);
 const switchMigration = await readFile(
   new URL('../supabase/migrations/202612170002_campaign_engine_switch.sql', import.meta.url),
   'utf8',
@@ -168,6 +172,7 @@ test('normalized PostgreSQL execution engine', { timeout: 180_000 }, async (t) =
     await db.exec(migration);
     await db.exec(liveMigration);
     await db.exec(switchMigration);
+    await db.exec(refusalMigration);
     await t.test(
       'migration installs every normalized table with RLS and service-only RPCs',
       async () => {

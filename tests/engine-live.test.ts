@@ -65,6 +65,7 @@ test('M3 live dispatch engine', { timeout: 180_000 }, async (t) => {
     `create schema vault; create table vault.decrypted_secrets(name text,decrypted_secret text);`,
   );
   await db.exec(await sql('202612170002_campaign_engine_switch.sql'));
+  await db.exec(await sql('202612170003_campaign_engine_refusals.sql'));
   const switchSending = (on: boolean) =>
     q('update campaign_engine.engine_settings set sending_enabled=$1', [on]);
 
@@ -613,6 +614,115 @@ test('M3 live dispatch engine', { timeout: 180_000 }, async (t) => {
       false,
     );
   });
+
+  await t.test(
+    'refusals are recorded with their reason; two in a row pause the sender',
+    async () => {
+      const f = await fixture(
+        Array.from({ length: 3 }, (_, i) => ({ slug: `fake-refused-${i}`, first: `R${i}` })),
+      );
+      const refuse = (intent: string, now: string) =>
+        scalar('select public.campaign_engine_dispatch_refused($1,$2,$3,$4,$5) v', [
+          intent,
+          429,
+          'errors/limit',
+          'Weekly invitation limit reached. ' + 'x'.repeat(400),
+          now,
+        ]);
+      const sender = async () =>
+        (
+          await q('select status,paused_reason from campaign_engine.sender_accounts where id=$1', [
+            f.sender,
+          ])
+        )[0];
+      const nextSend = async (from: number) => {
+        for (let minute = from; minute < from + 120; minute += 9) {
+          await plan(at(minute));
+          const a = await claim(at(minute));
+          if (!a) continue;
+          if (a.type === 'lookup') {
+            await complete(a, at(minute), {
+              provider_id: `ACoA_fake_${a.public_id}`,
+              network_distance: 'SECOND_DEGREE',
+            });
+            continue;
+          }
+          return { a, minute, send: await begin(a, at(minute)) };
+        }
+        throw new Error('no send became due');
+      };
+      // One refusal: reason stored, intent released, counter returned, sender still active.
+      const one = await nextSend(0);
+      assert.deepEqual(await refuse(one.send.intent, at(one.minute)), {
+        released: true,
+        refusals_in_a_row: 1,
+        sender_paused: false,
+      });
+      const stored = (
+        await q('select status,refusal from campaign_engine.dispatch_intents where id=$1', [
+          one.send.intent,
+        ])
+      )[0];
+      assert.equal(stored.status, 'not_sent');
+      assert.equal(stored.refusal.status, 429);
+      assert.equal(stored.refusal.code, 'errors/limit');
+      assert.equal(stored.refusal.detail.length, 300);
+      assert.deepEqual(await counters(f.sender), {
+        invites_sent: 0,
+        messages_sent: 0,
+        execution_mode: 'live',
+      });
+      assert.deepEqual(await refuse(one.send.intent, at(one.minute)), { released: false });
+      await scalar('select public.campaign_engine_retry($1,$2,$3,$4,$5,$6) v', [
+        one.a.id,
+        one.a.claim_token,
+        429,
+        'errors/limit',
+        60,
+        at(one.minute),
+      ]);
+      // A confirmed send in between resets the streak.
+      const two = await nextSend(one.minute + 9);
+      await confirm(two.send.intent, { invite_id: 'SENT_fake_between' }, at(two.minute));
+      const three = await nextSend(two.minute + 9);
+      assert.equal((await refuse(three.send.intent, at(three.minute))).refusals_in_a_row, 1);
+      await scalar('select public.campaign_engine_retry($1,$2,$3,$4,$5,$6) v', [
+        three.a.id,
+        three.a.claim_token,
+        429,
+        'errors/limit',
+        60,
+        at(three.minute),
+      ]);
+      assert.equal((await sender()).status, 'active');
+      // The second refusal in a row pauses the sender: nothing more is claimed.
+      const four = await nextSend(three.minute + 9);
+      assert.deepEqual(await refuse(four.send.intent, at(four.minute)), {
+        released: true,
+        refusals_in_a_row: 2,
+        sender_paused: true,
+      });
+      assert.deepEqual(await sender(), { status: 'paused', paused_reason: 'provider_refusals' });
+      await scalar('select public.campaign_engine_retry($1,$2,$3,$4,$5,$6) v', [
+        four.a.id,
+        four.a.claim_token,
+        429,
+        'errors/limit',
+        60,
+        at(four.minute),
+      ]);
+      for (const later of [four.minute + 30, four.minute + 24 * 60]) {
+        await plan(at(later));
+        assert.equal(await claim(at(later)), null, 'a paused sender is never claimed');
+      }
+      assert.equal(
+        await scalar(
+          `select has_function_privilege('authenticated','public.campaign_engine_dispatch_refused(uuid,int,text,text,timestamptz)','execute') v`,
+        ),
+        false,
+      );
+    },
+  );
 
   await t.test('scheduler secret is checked against Vault, by digest, 32+ characters', async () => {
     const ok = (secret: string | null) =>

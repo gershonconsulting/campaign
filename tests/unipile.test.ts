@@ -171,6 +171,23 @@ test('v2 provider contract with a fake server', async (t) => {
       env.SUPABASE_URL = 'https://database.example.test';
       limiterWait = 0;
     });
+    await t.test('a refusal keeps the provider reason, capped, for diagnosis', async () => {
+      status = 429;
+      response = {
+        type: 'errors/limit',
+        detail: 'Weekly invitation limit reached. ' + 'x'.repeat(400),
+      };
+      await assert.rejects(
+        sendInvitation(account, 'ACoA_fake', 'Hello', { reserved: true }),
+        (e: unknown) =>
+          e instanceof UnipileError &&
+          e.code === 'errors/limit' &&
+          e.detail!.startsWith('Weekly invitation limit reached.') &&
+          e.detail!.length === 300 &&
+          !e.message.includes('Weekly'),
+      );
+      status = 200;
+    });
     await t.test('hosted auth rejects non-HTTPS links', async () => {
       status = 200;
       response = { link: 'javascript:alert(1)' };

@@ -15,6 +15,7 @@ M3 lets the engine send real LinkedIn invitations and messages through Unipile v
 - `dispatch_begin` rechecks sender status, working hours, the daily cap, the pilot list and the text, counts the send, and commits a **dispatch intent** before the worker receives anything to send. One open intent per action is enforced by a unique index.
 - Provider answered 2xx → `dispatch_confirm` records the invitation or chat id.
 - Provider answered 4xx or 429 → definitely not sent → `dispatch_release`, then the M2 retry rules (429 waits, 403 on a message returns to the invite path, other 4xx fail the contact).
+- Every definite refusal is stored on the intent (`refusal`: status, provider code, the provider's own short message). Two refusals in a row for a sender, with no confirmed send between them, pause that sender (`paused_reason = provider_refusals`) until someone resumes it.
 - Timeout, network failure, 5xx, or a worker crash after the intent → **ambiguous**. The action is never retried by itself: the contact is paused with "Ambiguous provider outcome; reconcile before retry". After checking LinkedIn, `dispatch_confirm` (it was sent) or `dispatch_release` (it was not) resolves it. Automatic reconciliation arrives with M4.
 - Lookups and visits are reads: they finish through `campaign_engine_complete` with the provider's real identity and network distance, and are safe to retry.
 

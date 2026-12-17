@@ -162,7 +162,12 @@ Deno.test('a definite provider refusal releases the intent and uses the retry ru
     ),
   );
   assert(limited.result.actions[0].outcome === 'not_sent');
-  assert(names(limited) === 'claim,dispatch_begin,dispatch_release,retry,claim', names(limited));
+  assert(names(limited) === 'claim,dispatch_begin,dispatch_refused,retry,claim', names(limited));
+  // The provider's reason is stored with the intent, and never written to logs.
+  const refused = limited.rpcs[3].args;
+  assert(refused.p_status === 429 && refused.p_code === 'api/rate_limit');
+  assert(refused.p_detail === 'We only allow 10 requests. Retry in 12 seconds.');
+  assert(!limited.logs.join('').includes('We only allow') && !limited.text.includes('We only'));
   assert(limited.rpcs[4].args.p_status === 429 && limited.rpcs[4].args.p_retry_seconds === 12);
   const restricted = await run([live('message-action', 'message')], () =>
     Response.json({ type: 'provider/access_restricted' }, { status: 403 }),
