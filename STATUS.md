@@ -21,7 +21,7 @@ Last updated: 2026-12-18
   Radar project. Until then the endpoint answers "Email is not configured".
 - Details: docs/DAILY-REPORT.md.
 
-## Live screens (2026-12-18) ✅ built and deployed, ❌ nobody can sign in yet
+## Live screens (2026-12-18) ✅ deployed, sign-in ready for Olivier to test
 - ✅ `campaign_engine_live()`: read-only, signed-in workspace members only, own workspace
   only, no prospect names or message texts. Installed on the Radar database.
 - ✅ Campaigns screen: "Live on LinkedIn" table (status, progress, invitations, messages).
@@ -29,9 +29,12 @@ Last updated: 2026-12-18
 - ✅ Tests: tests/live.test.ts (helpers + the function in in-memory PostgreSQL).
 - ✅ Deployed 2026-12-18 to campaign.gershon.ai (zip from deploy/build, Cloudflare upload);
   the site now opens on the sign-in screen (connected workspace, no demo data).
-- ❌ Nobody can sign in yet: no Auth user and no `campaign_members` row. Planned login:
-  olivier@gershonconsulting.com, owner. Creating it needs Olivier's explicit OK.
-- ❌ Supabase Auth redirect address https://campaign.gershon.ai not confirmed (dashboard).
+- ✅ Login olivier@gershonconsulting.com created (owner), approved by Olivier 2026-12-17.
+- ✅ Supabase Auth redirect addresses: https://campaign.gershon.ai and /**.
+- ✅ Sign-in link email delivered 2026-12-18 03:25 UTC; function checked as his user
+  (4 campaigns, 38 messages). ❌ Post-login screens not yet seen in a browser.
+- ❌ Supabase Site URL is still http://localhost:3000; public sign-up is still enabled
+  (no access without a `campaign_members` row).
 - LinkedIn account behind the sender: olivier@attia.com.
 - ❌ Overview, Contacts, Inbox and Reports still read the browser draft, not the engine.
 
