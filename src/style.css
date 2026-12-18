@@ -2597,3 +2597,13 @@ td strong {
 .workflow-rule { border: 1px solid #d9dae0; border-radius: 8px; display: grid; gap: 6px; min-width: 0; }
 .workflow-results { overflow-wrap: anywhere; }
 @media (max-width: 760px) { .workflow-grid { grid-template-columns: minmax(0, 1fr); } }
+.live-panel {
+  margin-bottom: 20px;
+}
+.live-panel td small {
+  display: block;
+}
+.live-foot {
+  display: block;
+  padding: 10px 16px 14px;
+}

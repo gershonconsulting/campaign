@@ -1,0 +1,188 @@
+import { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { engineLive } from './store';
+import {
+  campaignNote,
+  engineLine,
+  percent,
+  settled,
+  title,
+  totals,
+  workingDays,
+  type EngineLive,
+} from './live';
+import { Avatar, Badge, Button, Panel } from './ui';
+
+/** Loads the real engine state for the signed-in workspace. `null` = not
+ * available (local drafts), `undefined` = loading. */
+export function useEngineLive() {
+  const [live, setLive] = useState<EngineLive | null | undefined>(undefined),
+    [error, setError] = useState(''),
+    [tick, setTick] = useState(0);
+  useEffect(() => {
+    let on = true;
+    engineLive()
+      .then((r) => on && (setLive(r), setError('')))
+      .catch((e) => on && (setLive(null), setError((e as Error).message)));
+    const t = setInterval(() => setTick((x) => x + 1), 60_000);
+    return () => {
+      on = false;
+      clearInterval(t);
+    };
+  }, [tick]);
+  return { live, error, reload: () => setTick((x) => x + 1) };
+}
+
+const when = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : '—';
+
+export function LiveCampaigns() {
+  const { live, error, reload } = useEngineLive();
+  if (live === null && !error) return null;
+  if (error)
+    return (
+      <div className="notice" role="alert">
+        Live campaigns could not be loaded: {error}
+      </div>
+    );
+  if (!live) return <div className="notice subtle">Loading live campaigns…</div>;
+  const t = totals(live);
+  return (
+    <Panel className="table-panel live-panel">
+      <div className="table-toolbar">
+        <span>
+          <strong>Live on LinkedIn</strong>
+          <small className="muted">
+            {' '}
+            · {live.campaigns.length} campaigns · {t.messages} messages · {t.invites} invitations
+            sent
+          </small>
+        </span>
+        <span className="row">
+          <Badge tone={live.engine?.sending_enabled ? 'connected' : 'paused'}>
+            {engineLine(live)}
+          </Badge>
+          <Button onClick={reload}>
+            <RefreshCw size={15} />
+            Refresh
+          </Button>
+        </span>
+      </div>
+      <div className="table-wrap">
+        <table className="campaign-table">
+          <thead>
+            <tr>
+              <th>Campaign</th>
+              <th>Status</th>
+              <th>Progress</th>
+              <th>Invitations</th>
+              <th>Messages</th>
+              <th>Replies</th>
+              <th>Started</th>
+            </tr>
+          </thead>
+          <tbody>
+            {live.campaigns.map((c) => (
+              <tr key={c.id}>
+                <td>
+                  <strong>{c.name}</strong>
+                  <small>{campaignNote(c)}</small>
+                </td>
+                <td>
+                  <Badge>{title(c.status)}</Badge>
+                </td>
+                <td>
+                  <div className="progress">
+                    <i style={{ width: `${percent(c)}%` }} />
+                  </div>
+                  <small>
+                    {settled(c)} / {c.contacts} prospects
+                  </small>
+                </td>
+                <td>
+                  <strong>{c.invites_sent}</strong>
+                </td>
+                <td>
+                  <strong>{c.messages_sent}</strong>
+                </td>
+                <td>
+                  <strong>{c.replied}</strong>
+                </td>
+                <td>{when(c.started_at)}</td>
+              </tr>
+            ))}
+            {!live.campaigns.length && (
+              <tr>
+                <td colSpan={7}>No campaign has been loaded on the sending engine yet.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <small className="muted live-foot">
+        Read from the sending engine at {when(live.generated_at)}. Replies are not detected yet.
+      </small>
+    </Panel>
+  );
+}
+
+export function LiveSenders() {
+  const { live, error } = useEngineLive();
+  if (live === null && !error) return null;
+  if (error)
+    return (
+      <div className="notice" role="alert">
+        Live senders could not be loaded: {error}
+      </div>
+    );
+  if (!live) return <div className="notice subtle">Loading live senders…</div>;
+  return (
+    <div className="sender-grid">
+      {live.senders.map((s) => (
+        <Panel key={s.id}>
+          <div className="row spread">
+            <div className="row">
+              <Avatar name={s.label} />
+              <span>
+                <h3>{s.label}</h3>
+                <small>
+                  {s.mode === 'live' ? 'Live sender' : 'Dry-run sender'} · {engineLine(live)}
+                </small>
+              </span>
+            </div>
+            <Badge tone={s.status === 'active' ? 'connected' : 'paused'}>{title(s.status)}</Badge>
+          </div>
+          {s.paused_reason && <div className="notice">Paused: {s.paused_reason}</div>}
+          <div className="sender-limits">
+            <div>
+              <span>Invitations today</span>
+              <strong>
+                {s.invites_today}
+                <small> / {s.invite_limit} a day</small>
+              </strong>
+            </div>
+            <div>
+              <span>Messages today</span>
+              <strong>
+                {s.messages_today}
+                <small> / {s.message_limit} a day</small>
+              </strong>
+            </div>
+          </div>
+          <div className="row spread">
+            <small>
+              {workingDays(s.working_days)} · {s.hours_start}–{s.hours_end} · {s.timezone}
+            </small>
+          </div>
+        </Panel>
+      ))}
+    </div>
+  );
+}

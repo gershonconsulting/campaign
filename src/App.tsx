@@ -63,6 +63,7 @@ import {
   type LinkedInStatus,
 } from './store';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
+import { LiveCampaigns, LiveSenders } from './LiveEngine';
 import Sequence from './Sequence';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
@@ -916,6 +917,7 @@ function Campaigns({
           Create campaign
         </Button>
       </Heading>
+      <LiveCampaigns />
       <div className="tabs status-tabs">
         {['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'].map((s) => (
           <button className={filter === s ? 'active' : ''} key={s} onClick={() => setFilter(s)}>
@@ -2146,7 +2148,8 @@ function Senders({ data, change, notify }: Props) {
               : 'Live LinkedIn connection (Unipile): Not connected. Campaigns will not send until it is restored.'}
         </div>
       )}
-      {!data.senders.length && (
+      <LiveSenders />
+      {!data.senders.length && isLocal && (
         <Empty
           title="No sender assigned"
           description="Connect your LinkedIn account to assign a sender to your campaign."
