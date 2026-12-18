@@ -1,3 +1,4 @@
+import Home from './Home';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import {
   Send,
@@ -171,7 +172,7 @@ export default function App() {
       })
       .catch(() => {});
   };
-  if (!session) return <SignIn />;
+  if (!session) return <Guest />;
   if (loading)
     return (
       <div className="loading">
@@ -1306,7 +1307,11 @@ function CampaignDetail({
         <Button
           primary
           onClick={() => onLifecycle(campaign.status === 'Running' ? 'Paused' : 'Running')}
-          disabled={campaign.status === 'Archived' || data.settings.killSwitch || (campaign.status !== 'Running' && !!campaign.conditionalWorkflow)}
+          disabled={
+            campaign.status === 'Archived' ||
+            data.settings.killSwitch ||
+            (campaign.status !== 'Running' && !!campaign.conditionalWorkflow)
+          }
         >
           {campaign.status === 'Running' ? <Pause size={16} /> : <Play size={16} />}{' '}
           {campaign.status === 'Running'
@@ -1349,7 +1354,10 @@ function CampaignDetail({
         <button className={tab === 'Sequence' ? 'active' : ''} onClick={() => setTab('Sequence')}>
           Sequence
         </button>
-        <button className={tab === 'Conditional' ? 'active' : ''} onClick={() => setTab('Conditional')}>
+        <button
+          className={tab === 'Conditional' ? 'active' : ''}
+          onClick={() => setTab('Conditional')}
+        >
           Conditional workflow
         </button>
         <button className={tab === 'Lists' ? 'active' : ''} onClick={() => setTab('Lists')}>
@@ -2679,7 +2687,20 @@ function SettingsView({ data, change, notify }: Props) {
 // Google sign-in shows only once the Google provider is configured in Supabase Auth.
 const googleSignIn =
   (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_GOOGLE_SIGNIN === '1';
-function SignIn() {
+function Guest() {
+  const [signIn, setSignIn] = useState(location.hash === '#signin');
+  return signIn ? (
+    <SignIn onBack={() => setSignIn(false)} />
+  ) : (
+    <Home
+      onSignIn={() => {
+        setSignIn(true);
+        scrollTo(0, 0);
+      }}
+    />
+  );
+}
+function SignIn({ onBack }: { onBack: () => void }) {
   const [email, setEmail] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
@@ -2739,6 +2760,9 @@ function SignIn() {
           </div>
         )}
         <small>Workspace access is managed by your administrator.</small>
+        <button className="signin-back" onClick={onBack}>
+          Back to home
+        </button>
       </div>
     </div>
   );

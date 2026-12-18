@@ -38,6 +38,15 @@ Last updated: 2026-12-18
 - LinkedIn account behind the sender: olivier@attia.com.
 - ❌ Overview, Contacts, Inbox and Reports still read the browser draft, not the engine.
 
+## Public home page (2026-12-18) ✅ built, ❌ deploy
+- ✅ `src/Home.tsx`: visitors who are not signed in see the home page; "Sign in" opens the
+  sign-in form (`#signin` opens it directly). Signed-in users go straight to the app.
+- ✅ Structure follows Botdog's home page (hero, problem, 3 steps, features, account safety,
+  FAQ, final call); own copy and Gershon design. No Radar mention (Olivier: Campaign is a
+  separate application). No pricing, testimonials, logos or numbers: none exist yet.
+- ✅ tests/home.test.ts. ❌ Copy describes acceptance-based waits and the daily report email,
+  which depend on M4 and on the missing email key.
+
 ## Campaigns on the engine (2026-12-17, end of day)
 - AgentDisco 01 / 02 / 03: completed; 38 messages sent, 0 send errors, 1 lookup failed.
 - Pilot 01 (Radar ICP, 5 prospects): paused; 0 invitations sent (refused, rate limited);
