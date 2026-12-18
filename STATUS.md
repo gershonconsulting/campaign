@@ -21,15 +21,18 @@ Last updated: 2026-12-18
   Radar project. Until then the endpoint answers "Email is not configured".
 - Details: docs/DAILY-REPORT.md.
 
-## Live screens (2026-12-18) ✅ built, ❌ not on the site yet
+## Live screens (2026-12-18) ✅ built and deployed, ❌ nobody can sign in yet
 - ✅ `campaign_engine_live()`: read-only, signed-in workspace members only, own workspace
   only, no prospect names or message texts. Installed on the Radar database.
 - ✅ Campaigns screen: "Live on LinkedIn" table (status, progress, invitations, messages).
 - ✅ LinkedIn accounts screen: real sender card (today's counts, limits, working hours).
 - ✅ Tests: tests/live.test.ts (helpers + the function in in-memory PostgreSQL).
-- ❌ Nobody can sign in yet: no Auth user and no row in `campaign_members` for Olivier.
-- ❌ Site not redeployed: needs the sign-in above, the public Supabase URL/key at build
-  time and the Auth redirect address https://campaign.gershon.ai.
+- ✅ Deployed 2026-12-18 to campaign.gershon.ai (zip from deploy/build, Cloudflare upload);
+  the site now opens on the sign-in screen (connected workspace, no demo data).
+- ❌ Nobody can sign in yet: no Auth user and no `campaign_members` row. Planned login:
+  olivier@gershonconsulting.com, owner. Creating it needs Olivier's explicit OK.
+- ❌ Supabase Auth redirect address https://campaign.gershon.ai not confirmed (dashboard).
+- LinkedIn account behind the sender: olivier@attia.com.
 - ❌ Overview, Contacts, Inbox and Reports still read the browser draft, not the engine.
 
 ## Campaigns on the engine (2026-12-17, end of day)
@@ -46,7 +49,6 @@ Last updated: 2026-12-18
 - ❌ M6: production deployment via workflow, login/membership and health verification.
 - ❌ M7: Overview dashboard in the app (issue #9).
 - ❌ Rotate the Unipile test key in Vault before go-live (Claude).
-- ❌ campaign.gershon.ai still serves the Nov 23 build (deploy.yml not dispatched).
 
 ## Tests
 - Node: `pnpm test` (2 PostgreSQL-only tests run in CI). Deno: `supabase/functions/_tests/`.
