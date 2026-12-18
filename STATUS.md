@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-17
+Last updated: 2026-12-18
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -21,11 +21,22 @@ Last updated: 2026-12-17
   Radar project. Until then the endpoint answers "Email is not configured".
 - Details: docs/DAILY-REPORT.md.
 
-## Campaigns on the engine (2026-12-17)
-- AgentDisco 01: running, 5 contacts, messages only.
-- Pilot 01 (Radar ICP, 5 prospects): paused; its 5 names are off the allow-list.
-  ❌ 2 invitations refused (rate limited); one diagnostic attempt still to run.
-- AgentDisco 02: draft, 10 contacts.
+## Live screens (2026-12-18) ✅ built, ❌ not on the site yet
+- ✅ `campaign_engine_live()`: read-only, signed-in workspace members only, own workspace
+  only, no prospect names or message texts. Installed on the Radar database.
+- ✅ Campaigns screen: "Live on LinkedIn" table (status, progress, invitations, messages).
+- ✅ LinkedIn accounts screen: real sender card (today's counts, limits, working hours).
+- ✅ Tests: tests/live.test.ts (helpers + the function in in-memory PostgreSQL).
+- ❌ Nobody can sign in yet: no Auth user and no row in `campaign_members` for Olivier.
+- ❌ Site not redeployed: needs the sign-in above, the public Supabase URL/key at build
+  time and the Auth redirect address https://campaign.gershon.ai.
+- ❌ Overview, Contacts, Inbox and Reports still read the browser draft, not the engine.
+
+## Campaigns on the engine (2026-12-17, end of day)
+- AgentDisco 01 / 02 / 03: completed; 38 messages sent, 0 send errors, 1 lookup failed.
+- Pilot 01 (Radar ICP, 5 prospects): paused; 0 invitations sent (refused, rate limited);
+  ❌ one diagnostic attempt still to run; its 5 names are off the allow-list.
+- ❌ Close-out pending: sending still on, message limit 40 (back to 20), pilot mode off.
 
 ## Open ❌
 - ❌ Move the engine from Radar to its own Supabase project later.

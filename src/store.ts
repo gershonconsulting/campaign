@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
+import type { EngineLive } from './live';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -75,4 +76,13 @@ export async function linkedinStatus(): Promise<LinkedInStatus | null> {
   } catch {
     return { connected: false };
   }
+}
+
+/** Real campaigns and senders from the sending engine. Signed-in members only;
+ * local drafts have no engine, so this resolves to null there. */
+export async function engineLive(): Promise<EngineLive | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('campaign_engine_live');
+  if (error) throw error;
+  return data as EngineLive;
 }
