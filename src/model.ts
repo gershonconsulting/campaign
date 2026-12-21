@@ -1,4 +1,5 @@
 import type { ProspectList } from '../supabase/functions/_shared/prospect-lists.ts';
+import type { ReferenceSequence } from './cc03.ts';
 export type Status = 'Draft' | 'Running' | 'Paused' | 'Completed' | 'Archived';
 export type StepType =
   'visit' | 'invite' | 'acceptance' | 'wait' | 'message' | 'inmail' | 'company' | 'react' | 'end';
@@ -32,6 +33,7 @@ export type Campaign = {
   workDays: number[];
   autoFeed: boolean;
   prospectLists?: ProspectList[];
+  referenceSequence?: ReferenceSequence;
 };
 export type Person = {
   id: string;
@@ -271,6 +273,7 @@ export function importPeople(data: Data, campaign: Campaign, rows: Partial<Perso
   return { people, enrollments, added, duplicate, invalid, blocked };
 }
 export function validateCampaign(c: Campaign, d: Data) {
+  if (c.referenceSequence) return ['This reference draft requires branching execution before it can start.'];
   const errors: string[] = [];
   if (!c.name.trim()) errors.push('Give this campaign a name.');
   if (!c.senderId || !d.senders.some((s) => s.id === c.senderId && s.status === 'Connected'))

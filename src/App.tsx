@@ -53,20 +53,16 @@ import {
   maxLimits,
   renderVariables,
 } from './model';
-import {
-  loadData,
-  saveData,
-  isLocal,
-  supabase,
-  providerAction,
-  linkedinStatus,
-  type LinkedInStatus,
-} from './store';
+import { loadData, saveData, isLocal, supabase, providerAction } from './store';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
 import Sequence from './Sequence';
+import ReferenceSequenceView from './ReferenceSequence';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
 import { exportCsv } from './export';
+import { cc03DraftSettings, cc03Name } from './cc03';
+import { radarProspectsDraftSettings, radarProspectsName } from './radarProspects';
+import { isAuthReturn } from './entryRoute';
 type Change = (fn: (d: Data) => Data) => void;
 const date = (v: string) =>
   v ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
@@ -91,9 +87,9 @@ const navItems = [
 export default function App() {
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(''),
-    [session, setSession] = useState(!supabase),
+    [session, setSession] = useState(supabase ? null : true),
     [loading, setLoading] = useState(true),
-    [page, setPage] = useState(location.hash.slice(1) || 'overview'),
+    [page, setPage] = useState(readWorkspacePage),
     [toast, setToast] = useState(''),
     [importId, setImportId] = useState(''),
     [create, setCreate] = useState(false),
@@ -113,7 +109,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    const h = () => setPage(location.hash.slice(1) || 'overview');
+    const h = () => setPage(readWorkspacePage());
     window.addEventListener('hashchange', h);
     if (!supabase) return () => window.removeEventListener('hashchange', h);
     supabase.auth.getSession().then(({ data }) => {
@@ -169,7 +165,7 @@ export default function App() {
       })
       .catch(() => {});
   };
-  if (!session) return <SignIn />;
+  if (session === false) return <SignIn />;
   if (loading)
     return (
       <div className="loading">
@@ -331,7 +327,7 @@ export default function App() {
             <span className="save-state">
               {saving ? 'Saving…' : isLocal ? 'Saved locally' : 'Synced'}
             </span>
-            <Badge tone={isLocal ? 'demo' : 'connected'}>
+            <Badge tone={isLocal ? 'draft' : 'connected'}>
               {isLocal ? 'Local drafts' : 'Connected workspace'}
             </Badge>
             <button
@@ -346,7 +342,7 @@ export default function App() {
           </div>
         </header>
         {isLocal && (
-          <div className="demo-banner">
+          <div className="local-drafts-banner">
             <span>
               <strong>Local drafts</strong> · Your drafts stay in this browser until you sign in.
             </span>
@@ -758,7 +754,7 @@ function Overview({ data, navigate, onCreate }: Props & { onCreate: () => void }
                   <strong>{s.name}</strong>
                   <small>{s.accountType}</small>
                 </div>
-                <Badge tone={s.status === 'Connected' ? 'connected' : 'paused'}>{s.status}</Badge>
+                <Badge tone="draft">Last recorded {s.status.toLowerCase()}</Badge>
               </div>
               <p>
                 {s.status === 'Connected'
@@ -1135,15 +1131,29 @@ function CreateCampaign({
       data.senders.find((s) => s.clientId === data.clients[0]?.id)?.id || '',
     ),
     [template, setTemplate] = useState('Invite + 2 follow-ups');
+  const isRadar = template === 'radar-prospects';
+  const referenceSettings = isRadar
+    ? radarProspectsDraftSettings
+    : template === 'cc03-reference'
+      ? cc03DraftSettings
+      : undefined;
+  const referenceExists =
+    referenceSettings &&
+    data.campaigns.some(
+      (campaign) =>
+        campaign.clientId === client &&
+        campaign.referenceSequence &&
+        (campaign.referenceSequence.layout === 'radar-prospects') === isRadar,
+    );
   return (
     <Modal title="Create a campaign" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (referenceExists) return;
           onCreate(
             {
               id: uid(),
-              name: name.trim(),
               clientId: client,
               senderId: sender,
               status: 'Draft',
@@ -1160,6 +1170,8 @@ function CreateCampaign({
               workEnd: 18,
               workDays: [1, 2, 3, 4, 5],
               autoFeed: false,
+              ...referenceSettings?.(),
+              name: name.trim(),
             },
             data.clients.length
               ? undefined
@@ -1225,30 +1237,58 @@ function CreateCampaign({
           <Field label="Sequence template">
             <Select
               value={template}
-              onChange={setTemplate}
+              onChange={(value) => {
+                setTemplate(value);
+                if (value === 'cc03-reference' || value === 'radar-prospects') {
+                  setName(value === 'radar-prospects' ? radarProspectsName : cc03Name);
+                  setSender(
+                    data.senders.find(
+                      (s) =>
+                        s.clientId === client &&
+                        s.name === 'Olivier Attia' &&
+                        s.status === 'Connected',
+                    )?.id || '',
+                  );
+                }
+              }}
               options={[
                 ...['Invite + 2 follow-ups', 'Invite only', 'Message connections'].map((v) => ({
                   value: v,
                   label: v,
                 })),
                 ...data.templates.map((t) => ({ value: t.id, label: t.name })),
+                { value: 'cc03-reference', label: 'CC03 US Expansion' },
+                { value: 'radar-prospects', label: 'Radar Prospects' },
               ]}
             />
           </Field>
-          <div className="template-preview">
-            {(data.templates.find((t) => t.id === template)?.steps || templateSteps(template)).map(
-              (s, i) => (
+          {referenceSettings ? (
+            <p>
+              {referenceExists
+                ? 'This client already has this campaign.'
+                : 'Includes the original branches and message copy. Prospects are added separately. Sending is disabled.'}
+            </p>
+          ) : (
+            <div className="template-preview">
+              {(
+                data.templates.find((t) => t.id === template)?.steps || templateSteps(template)
+              ).map((s, i) => (
                 <span key={i}>{stepLabels[s.type]}</span>
-              ),
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
         <div className="modal-foot">
           <Button onClick={onClose}>Cancel</Button>
           <Button
             type="submit"
             primary
-            disabled={!name.trim() || !client || (!data.clients.length && !clientName.trim())}
+            disabled={
+              !name.trim() ||
+              !client ||
+              (!data.clients.length && !clientName.trim()) ||
+              !!referenceExists
+            }
           >
             Create draft
           </Button>
@@ -1299,7 +1339,11 @@ function CampaignDetail({
         <Button
           primary
           onClick={() => onLifecycle(campaign.status === 'Running' ? 'Paused' : 'Running')}
-          disabled={campaign.status === 'Archived' || data.settings.killSwitch}
+          disabled={
+            campaign.status === 'Archived' ||
+            data.settings.killSwitch ||
+            !!campaign.referenceSequence
+          }
         >
           {campaign.status === 'Running' ? <Pause size={16} /> : <Play size={16} />}{' '}
           {campaign.status === 'Running'
@@ -1312,7 +1356,10 @@ function CampaignDetail({
       <div className="campaign-wizard-strip">
         {[
           ['Prospects', `${en.length} added`],
-          ['Sequence', `${campaign.steps.length} steps`],
+          [
+            'Sequence',
+            campaign.referenceSequence ? 'Branching sequence' : `${campaign.steps.length} steps`,
+          ],
           ['Settings', 'Schedule & sender'],
           ['Overview', 'Track results'],
         ].map(([label, sub], i) => (
@@ -1352,14 +1399,21 @@ function CampaignDetail({
           Settings
         </button>
       </div>
-      {tab === 'Sequence' && (
-        <Sequence
-          data={data}
-          campaign={campaign}
-          onChange={(steps) => onUpdate({ ...campaign, steps })}
-          onTemplate={() => setTemplate(true)}
-        />
-      )}
+      {tab === 'Sequence' &&
+        (campaign.referenceSequence ? (
+          <ReferenceSequenceView
+            key={campaign.id}
+            sequence={campaign.referenceSequence}
+            onChange={(referenceSequence) => onUpdate({ ...campaign, referenceSequence })}
+          />
+        ) : (
+          <Sequence
+            data={data}
+            campaign={campaign}
+            onChange={(steps) => onUpdate({ ...campaign, steps })}
+            onTemplate={() => setTemplate(true)}
+          />
+        ))}
       {tab === 'Prospects' && (
         <Contacts
           data={data}
@@ -2087,14 +2141,24 @@ function InboxView({ data, change, notify }: Props) {
 function Senders({ data, change, notify }: Props) {
   const [editing, setEditing] = useState<Sender | null>(null),
     [busy, setBusy] = useState(false),
-    [live, setLive] = useState<LinkedInStatus | null | undefined>(undefined);
-  useEffect(() => {
-    let on = true;
-    linkedinStatus().then((s) => on && setLive(s));
-    return () => {
-      on = false;
-    };
-  }, []);
+    [checking, setChecking] = useState(''),
+    [checks, setChecks] = useState<Record<string, string>>({});
+  async function checkSender(senderId: string) {
+    setChecking(senderId);
+    let message: string;
+    try {
+      const result = await providerAction('sender-status', { senderId });
+      message =
+        result.connected === true
+          ? 'LinkedIn connection verified.'
+          : 'The provider reports this LinkedIn account is unavailable.';
+    } catch (error) {
+      message = (error as Error).message;
+    } finally {
+      setChecking('');
+    }
+    setChecks((previous) => ({ ...previous, [senderId]: message }));
+  }
   async function connect() {
     setBusy(true);
     try {
@@ -2112,28 +2176,22 @@ function Senders({ data, change, notify }: Props) {
         title="LinkedIn accounts"
         description="Manage your senders, working hours, and daily sending limits."
       >
-        <Button primary onClick={connect} disabled={busy}>
+        <Button primary onClick={connect} disabled={isLocal || busy || !data.clients.length}>
           <Plus size={16} />
           {busy ? 'Connecting…' : 'Connect LinkedIn account'}
         </Button>
       </Heading>
-      {live !== null && (
-        <div
-          className={`notice live-status ${live?.connected ? 'ok' : live ? 'bad' : ''}`}
-          role="status"
-        >
-          <span className={`live-dot ${live?.connected ? 'ok' : live ? 'bad' : ''}`} />
-          {live === undefined
-            ? 'Checking the live LinkedIn connection…'
-            : live.connected
-              ? `Live LinkedIn connection (Unipile): Connected · checked ${new Date(live.checkedAt || Date.now()).toLocaleTimeString()}`
-              : 'Live LinkedIn connection (Unipile): Not connected. Campaigns will not send until it is restored.'}
-        </div>
+      {isLocal && (
+        <p className="notice">Sign in to the connected workspace to manage LinkedIn senders.</p>
       )}
       {!data.senders.length && (
         <Empty
           title="No sender assigned"
-          description="Connect your LinkedIn account to assign a sender to your campaign."
+          description={
+            !isLocal && !data.clients.length
+              ? 'Add a client in Settings before connecting LinkedIn.'
+              : 'Connect your LinkedIn account to assign a sender to your campaign.'
+          }
         />
       )}
       <div className="sender-grid">
@@ -2147,8 +2205,16 @@ function Senders({ data, change, notify }: Props) {
                   <small>{s.accountType}</small>
                 </span>
               </div>
-              <Badge>{s.status}</Badge>
+              <Badge tone="draft">Last recorded {s.status.toLowerCase()}</Badge>
             </div>
+            {s.providerId && !isLocal && (
+              <div className="row">
+                <Button disabled={!!checking} onClick={() => checkSender(s.id)}>
+                  {checking === s.id ? 'Checking…' : 'Check LinkedIn connection'}
+                </Button>
+                {checks[s.id] && <small role="status">{checks[s.id]}</small>}
+              </div>
+            )}
             <div className="sender-limits">
               {Object.entries(s.limits).map(([key, value]) => (
                 <div key={key}>
@@ -2336,6 +2402,8 @@ function SettingsView({ data, change, notify }: Props) {
     [kind, setKind] = useState('profile'),
     [clientName, setClientName] = useState(''),
     [clientKey, setClientKey] = useState('');
+  const [aiStatus, setAiStatus] = useState('Not checked');
+  const [checkingAi, setCheckingAi] = useState(false);
   return (
     <>
       <Heading
@@ -2631,6 +2699,58 @@ function SettingsView({ data, change, notify }: Props) {
               </div>
             ))}
           </Panel>
+          <Panel title="Cloudflare Workers AI">
+            <p>
+              Configure the Account ID and Workers AI API token in Supabase Edge Function secrets.
+            </p>
+            <ul className="setup-list">
+              <li>
+                <code>CLOUDFLARE_AI_ACCOUNT_ID</code>
+              </li>
+              <li>
+                <code>CLOUDFLARE_AI_API_TOKEN</code>
+              </li>
+            </ul>
+            <p role="status">
+              {isLocal ? 'Connect the workspace to check the server configuration.' : aiStatus}
+            </p>
+            <Button
+              disabled={isLocal || checkingAi}
+              onClick={async () => {
+                setCheckingAi(true);
+                try {
+                  const result = await providerAction('ai-test', {});
+                  setAiStatus(
+                    !result.configured
+                      ? 'Server credentials are missing or incomplete.'
+                      : result.passed
+                        ? 'Cloudflare Workers AI returned a test response.'
+                        : 'The test request failed. Check the token permissions, model access, and remaining quota.',
+                  );
+                } catch {
+                  setAiStatus(
+                    'Unable to check AI configuration. Sign in as a workspace operator and try again.',
+                  );
+                } finally {
+                  setCheckingAi(false);
+                }
+              }}
+            >
+              {checkingAi ? 'Testing…' : 'Test AI connection'}
+            </Button>
+            <p>
+              The test sends a short fixed prompt and uses a small amount of your account’s quota.
+            </p>
+            <p>
+              <a
+                href="https://developers.cloudflare.com/workers-ai/get-started/rest-api/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Cloudflare API setup
+              </a>
+            </p>
+          </Panel>
           <Panel title="Deployment setup">
             <p>Configure the database and provider through the deployment environment.</p>
             <ol className="setup-list">
@@ -2660,6 +2780,12 @@ function SettingsView({ data, change, notify }: Props) {
 // Google sign-in shows only once the Google provider is configured in Supabase Auth.
 const googleSignIn =
   (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_GOOGLE_SIGNIN === '1';
+function readWorkspacePage() {
+  return isAuthReturn({ search: '', hash: location.hash })
+    ? 'overview'
+    : location.hash.slice(1) || 'overview';
+}
+
 function SignIn() {
   const [email, setEmail] = useState(''),
     [message, setMessage] = useState(''),
@@ -2720,6 +2846,7 @@ function SignIn() {
           </div>
         )}
         <small>Workspace access is managed by your administrator.</small>
+        <a className="btn full-width" href="/">Back to Campaign</a>
       </div>
     </div>
   );

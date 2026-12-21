@@ -7,6 +7,8 @@ export const supabase =
     ? createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
     : null;
 export const isLocal = !supabase;
+const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+export const workspaceRequiresSetup = isLocal && !isLoopback;
 const key = 'gershon-campaign-drafts-v2';
 export async function loadData(): Promise<{ data: Data; revision: number }> {
   if (!supabase) {
@@ -57,22 +59,3 @@ export const providerAction = (action: string, payload: unknown) =>
   invokeAction('campaign-api', action, payload);
 export const listAction = (action: string, payload: unknown) =>
   invokeAction('campaign-lists', action, payload);
-
-/** Read-only connection health. This does not create or assign a workspace sender. */
-export type LinkedInStatus = {
-  connected: boolean;
-  account?: string;
-  checkedAt?: string;
-  status?: number;
-};
-export async function linkedinStatus(): Promise<LinkedInStatus | null> {
-  const url = env.VITE_LINKEDIN_STATUS_URL,
-    key = env.VITE_LINKEDIN_STATUS_KEY;
-  if (!url || !key) return null;
-  try {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${key}`, apikey: key } });
-    return (await r.json()) as LinkedInStatus;
-  } catch {
-    return { connected: false };
-  }
-}

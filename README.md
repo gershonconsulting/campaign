@@ -16,6 +16,6 @@ Status: see [STATUS.md](STATUS.md).
 
 ## Application
 
-A React/Vite campaign workspace is included. New workspaces start empty. Without database configuration, it stores your own drafts locally and never simulates delivery. Authenticated list intake supports Radar and Sales Navigator sources that refresh hourly, plus fixed CSV uploads. Live sending remains gated behind the engine acceptance milestones.
+A React/Vite campaign workspace is included. New workspaces start empty. Hosted deployments require a configured database and authenticated membership. On localhost, the workspace can save your drafts in the browser while you develop. Authenticated list intake supports Radar and Sales Navigator draft lists that refresh hourly, plus fixed CSV uploads. Live sending remains gated behind the engine acceptance milestones.
 
 See [implementation and setup](docs/IMPLEMENTATION.md) for what works, the Supabase migration, Cloudflare deployment configuration, and the remaining live-execution work. Build: `pnpm build`. Core checks: `pnpm test`.

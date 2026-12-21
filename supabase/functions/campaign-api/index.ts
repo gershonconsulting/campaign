@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { createAuthLink } from '../_shared/unipile-v2.ts';
+import { createAuthLink, getAccount, UnipileError } from '../_shared/unipile-v2.ts';
 const origin = Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai';
 const cors = {
   'Access-Control-Allow-Origin': origin,
@@ -44,6 +44,50 @@ Deno.serve(async (req) => {
       .eq('id', member.workspace_id)
       .single();
     if (wError) throw wError;
+    if (action === 'sender-status') {
+      const sender = workspace.data.senders.find(
+        (entry: { id: string }) => entry.id === payload?.senderId,
+      );
+      if (!sender?.providerId)
+        return json({ error: 'No LinkedIn account is linked to this sender.' }, 404);
+      const { data: delay, error: limitError } = await db.rpc('campaign_list_reserve_provider');
+      if (limitError) return json({ error: 'The provider status check is unavailable.' }, 503);
+      if (typeof delay !== 'number' || delay > 0)
+        return json({ error: 'The provider is busy. Try again shortly.' }, 429);
+      try {
+        const account = await getAccount(sender.providerId);
+        if (account.id !== sender.providerId || account.provider !== 'linkedin')
+          return json({ error: 'The provider did not confirm the linked LinkedIn account.' }, 502);
+        return json({ connected: account.status === 'running' && account.is_locked === false });
+      } catch (error) {
+        const message =
+          error instanceof UnipileError && error.status === 403
+            ? 'Unipile refused access to this sender (403). Check the account connection and API permissions.'
+            : 'The LinkedIn connection could not be verified. Try again or check the provider setup.';
+        return json({ error: message }, 502);
+      }
+    }
+    if (action === 'ai-test') {
+      const accountId = Deno.env.get('CLOUDFLARE_AI_ACCOUNT_ID')?.trim() || '';
+      const token = Deno.env.get('CLOUDFLARE_AI_API_TOKEN')?.trim();
+      if (!/^[a-f0-9]{32}$/i.test(accountId) || !token) return json({ configured: false });
+      try {
+        const response = await fetch(
+          `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/@cf/meta/llama-3.1-8b-instruct`,
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt: 'Reply with OK.', max_tokens: 8 }),
+            signal: AbortSignal.timeout(8000),
+          },
+        );
+        if (!response.ok) return json({ configured: true, passed: false, status: response.status });
+        const result = await response.json();
+        return json({ configured: true, passed: result.success === true });
+      } catch {
+        return json({ configured: true, passed: false });
+      }
+    }
     if (action === 'connect-sender') {
       if (!workspace.data.clients.some((c: { id: string }) => c.id === payload.clientId))
         return json({ error: 'Unknown client' }, 400);
