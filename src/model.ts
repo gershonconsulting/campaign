@@ -1,5 +1,6 @@
 import type { Workflow } from './workflow.ts';
 import type { ProspectList } from '../supabase/functions/_shared/prospect-lists.ts';
+import { knowledgeProblem, type Brief, type Knowledge } from './knowledge.ts';
 export type Status = 'Draft' | 'Running' | 'Paused' | 'Completed' | 'Archived';
 export type StepType =
   'visit' | 'invite' | 'acceptance' | 'wait' | 'message' | 'inmail' | 'company' | 'react' | 'end';
@@ -34,6 +35,7 @@ export type Campaign = {
   autoFeed: boolean;
   prospectLists?: ProspectList[];
   conditionalWorkflow?: Workflow;
+  brief?: Brief;
 };
 export type Person = {
   id: string;
@@ -104,6 +106,8 @@ export type Data = {
   snippets: { id: string; title: string; body: string }[];
   settings: { timezone: string; digest: boolean; notifications: boolean; killSwitch: boolean };
   templates: { id: string; name: string; steps: Step[] }[];
+  /** Value proposition and ICP, by client id. */
+  knowledge?: Record<string, Knowledge>;
 };
 export const uid = () => crypto.randomUUID();
 export const stepLabels: Record<StepType, string> = {
@@ -275,6 +279,8 @@ export function importPeople(data: Data, campaign: Campaign, rows: Partial<Perso
 export function validateCampaign(c: Campaign, d: Data) {
   const errors: string[] = [];
   if (!c.name.trim()) errors.push('Give this campaign a name.');
+  const knowledge = knowledgeProblem(d, c.clientId);
+  if (knowledge) errors.push(knowledge);
   if (!c.senderId || !d.senders.some((s) => s.id === c.senderId && s.status === 'Connected'))
     errors.push('Connect a LinkedIn sender before starting.');
   if (!d.enrollments.some((e) => e.campaignId === c.id && e.state !== 'skipped'))

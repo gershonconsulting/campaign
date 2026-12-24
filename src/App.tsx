@@ -32,6 +32,7 @@ import {
   AlertCircle,
   Menu,
   StopCircle,
+  BookOpen,
 } from 'lucide-react';
 import {
   type Data,
@@ -70,6 +71,8 @@ import {
 } from './Results';
 import { followUpStatus } from './results';
 import Sequence from './Sequence';
+import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
+import { knowledgeProblem } from './knowledge';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
@@ -91,6 +94,7 @@ const navItems = [
   ['campaigns', 'Campaigns', Megaphone],
   ['contacts', 'Contacts', Users],
   ['inbox', 'Follow-ups', Inbox],
+  ['knowledge', 'Knowledge', BookOpen],
   ['senders', 'LinkedIn accounts', UserRound],
   ['settings', 'Settings', Settings],
 ] as const;
@@ -392,6 +396,7 @@ export default function App() {
           <main>
             {selected ? (
               <CampaignDetail
+                key={selected.id}
                 {...contentProps}
                 campaign={selected}
                 onUpdate={updateCampaign}
@@ -428,6 +433,8 @@ export default function App() {
               <Contacts {...contentProps} />
             ) : page === 'inbox' ? (
               <FollowUps />
+            ) : page === 'knowledge' ? (
+              <KnowledgeView data={data} change={change} notify={notify} workspace={workspace} />
             ) : page === 'senders' ? (
               <Senders {...contentProps} />
             ) : page === 'settings' ? (
@@ -470,7 +477,8 @@ export default function App() {
               }));
               setCreate(false);
               navigate(`campaigns/${c.id}`);
-              setImportId(c.id);
+              // Prospects come after the value proposition and ICP are known.
+              if (!knowledgeProblem(data, c.clientId)) setImportId(c.id);
             }}
           />
         )}
@@ -1134,10 +1142,15 @@ function CampaignDetail({
   beforeRequest: () => Promise<unknown>;
   onReload: () => Promise<void>;
 }) {
-  const [tab, setTab] = useState('Sequence'),
+  const [tab, setTab] = useState(
+      campaign.status === 'Draft' && knowledgeProblem(data, campaign.clientId)
+        ? 'Brief'
+        : 'Sequence',
+    ),
     [template, setTemplate] = useState(false),
     [templateName, setTemplateName] = useState('');
   const en = data.enrollments.filter((e) => e.campaignId === campaign.id);
+  const known = !knowledgeProblem(data, campaign.clientId);
   return (
     <>
       <button className="back-link" onClick={() => navigate('campaigns')}>
@@ -1171,6 +1184,7 @@ function CampaignDetail({
       </Heading>
       <div className="campaign-wizard-strip">
         {[
+          ['Brief', known ? 'Offer & ICP validated' : 'Offer & ICP to complete'],
           ['Prospects', `${en.length} added`],
           ['Sequence', `${campaign.steps.length} steps`],
           ['Settings', 'Schedule & sender'],
@@ -1182,17 +1196,20 @@ function CampaignDetail({
             key={label}
           >
             <span className="wizard-check">
-              {i === 0 && en.length > 0 ? <Check size={15} /> : i + 1}
+              {(i === 0 && known) || (i === 1 && en.length > 0) ? <Check size={15} /> : i + 1}
             </span>
             <span>
               <strong>{label}</strong>
               <small>{sub}</small>
             </span>
-            {i < 3 && <ChevronRight size={17} />}
+            {i < 4 && <ChevronRight size={17} />}
           </button>
         ))}
       </div>
       <div className="tabs">
+        <button className={tab === 'Brief' ? 'active' : ''} onClick={() => setTab('Brief')}>
+          Brief
+        </button>
         <button className={tab === 'Overview' ? 'active' : ''} onClick={() => setTab('Overview')}>
           Overview
         </button>
@@ -1218,13 +1235,24 @@ function CampaignDetail({
           Settings
         </button>
       </div>
-      {tab === 'Sequence' && (
-        <Sequence
+      {tab === 'Brief' && (
+        <CampaignBrief
           data={data}
           campaign={campaign}
-          onChange={(steps) => onUpdate({ ...campaign, steps })}
-          onTemplate={() => setTemplate(true)}
+          onUpdate={(brief) => onUpdate({ ...campaign, brief })}
+          onNext={() => setTab('Prospects')}
         />
+      )}
+      {tab === 'Sequence' && (
+        <>
+          <KnowledgeSummary data={data} campaign={campaign} />
+          <Sequence
+            data={data}
+            campaign={campaign}
+            onChange={(steps) => onUpdate({ ...campaign, steps })}
+            onTemplate={() => setTemplate(true)}
+          />
+        </>
       )}
       {tab === 'Conditional' && (
         <ConditionalWorkflow

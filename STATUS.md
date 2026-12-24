@@ -12,6 +12,18 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
+## Campaign onboarding: value proposition and ICP (2026-12-24) ✅ built and tested, ❌ not installed
+- ✅ Knowledge page + Brief as first campaign step (`src/knowledge.ts`, `src/Knowledge.tsx`). Same field
+  names and validation states as the client record in kyc.gershon.ai (draft, validated_internal, validated_client).
+- ✅ Rule: no campaign starts from the app until value proposition, industries, size/geography and personas
+  are filled in and validated. Checked in the app and in `campaign-api`. An edit makes the record a draft again.
+  Campaigns started directly on the engine are not checked.
+- ✅ Stored per client in the workspace data (`knowledge`); no new table.
+- ❗ Found while testing: `campaign_save` always failed ("old_c is ambiguous"), so nothing edited in the app
+  was ever saved. Fix: migration 202612250002. ❌ Needs Olivier's OK (database), then `campaign-api`, then the site.
+- ❌ No live link with KYC yet: it has no platform key, no value proposition for any client, and no record
+  for Gershon, Duke or the other first users.
+
 ## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
 - ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
 - ✅ Olivier's rule: conversations are NOT collected. A reply is stored as who and when; a database

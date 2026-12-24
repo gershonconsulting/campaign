@@ -3230,3 +3230,52 @@ a.stat-card.link:hover {
     width: 100%;
   }
 }
+.knowledge-state {
+  margin-bottom: 20px;
+}
+.knowledge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.knowledge-fields {
+  display: grid;
+  gap: 18px;
+}
+.knowledge-fields textarea {
+  width: 100%;
+  resize: vertical;
+}
+.knowledge-summary {
+  margin-bottom: 20px;
+}
+.knowledge-summary summary {
+  cursor: pointer;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+.knowledge-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px 24px;
+  margin: 18px 0 0;
+}
+.knowledge-summary dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.knowledge-summary dd {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.knowledge-summary p {
+  margin-top: 14px;
+  font-size: 0.875rem;
+}
+.knowledge-fields .field {
+  margin-bottom: 0;
+}
