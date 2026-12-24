@@ -54,7 +54,17 @@ import {
   maxLimits,
   renderVariables,
 } from './model';
-import { loadData, saveData, isLocal, supabase, providerAction, workspaceName } from './store';
+import {
+  loadData,
+  saveData,
+  isLocal,
+  supabase,
+  providerAction,
+  workspaceName,
+  linkedInReady,
+  signInWithLinkedIn,
+} from './store';
+import { signInError } from './signin';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
 import { LiveCampaigns, LiveInbox, LiveSenders, useReporting } from './LiveEngine';
 import Sequence from './Sequence';
@@ -183,6 +193,7 @@ export default function App() {
         <h2>Unable to open workspace</h2>
         <p>{error}</p>
         <Button onClick={() => location.reload()}>Try again</Button>
+        {supabase && <Button onClick={() => supabase!.auth.signOut()}>Use another account</Button>}
       </div>
     );
   const selected = data.campaigns.find((c) => page === `campaigns/${c.id}`);
@@ -2715,11 +2726,10 @@ function SettingsView({ data, change, notify }: Props) {
     </>
   );
 }
-// Google sign-in shows only once the Google provider is configured in Supabase Auth.
-const googleSignIn =
-  (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_GOOGLE_SIGNIN === '1';
+// Read once at load: the auth client clears the address after handling it.
+const returnedError = signInError(location.search, location.hash);
 function Guest() {
-  const [signIn, setSignIn] = useState(location.hash === '#signin');
+  const [signIn, setSignIn] = useState(location.hash === '#signin' || !!returnedError);
   return signIn ? (
     <SignIn onBack={() => setSignIn(false)} />
   ) : (
@@ -2733,8 +2743,12 @@ function Guest() {
 }
 function SignIn({ onBack }: { onBack: () => void }) {
   const [email, setEmail] = useState(''),
-    [message, setMessage] = useState(''),
+    [message, setMessage] = useState(returnedError),
+    [linkedIn, setLinkedIn] = useState(false),
     [busy, setBusy] = useState(false);
+  useEffect(() => {
+    linkedInReady().then(setLinkedIn);
+  }, []);
   return (
     <div className="signin">
       <div className="signin-box">
@@ -2744,22 +2758,26 @@ function SignIn({ onBack }: { onBack: () => void }) {
         <div className="eyebrow">GERSHON.AI</div>
         <h1>Welcome to Campaign</h1>
         <p>Turn the right prospects into your next conversations.</p>
-        {googleSignIn && (
-          <Button
-            primary
-            className="full-width"
-            onClick={async () => {
-              const { error } = await supabase!.auth.signInWithOAuth({
-                provider: 'google',
-                options: { redirectTo: location.origin },
-              });
-              if (error) setMessage(error.message);
-            }}
-          >
-            Continue with Google
-          </Button>
+        {linkedIn && (
+          <>
+            <Button
+              primary
+              className="full-width"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const failed = await signInWithLinkedIn();
+                if (failed) {
+                  setMessage(failed);
+                  setBusy(false);
+                }
+              }}
+            >
+              Sign in with LinkedIn
+            </Button>
+            <div className="signin-divider">or sign in with email</div>
+          </>
         )}
-        {googleSignIn && <div className="signin-divider">or sign in with email</div>}
         <form
           onSubmit={async (e) => {
             e.preventDefault();

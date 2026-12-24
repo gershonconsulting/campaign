@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
+import { linkedInEnabled, noAccess } from './signin';
 import type { EngineActivity, EngineLive } from './live';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
@@ -23,9 +24,36 @@ export async function loadData(): Promise<{ data: Data; revision: number }> {
     } catch {}
     return { data: emptyWorkspace(), revision: 0 };
   }
+  // First LinkedIn sign-in: open the workspace this LinkedIn email was given.
+  const { data: auth } = await supabase.auth.getSession();
+  if (auth.session?.user.identities?.some((i) => i.provider === 'linkedin_oidc')) {
+    const { data: allowed, error: claim } = await supabase.rpc('campaign_claim_access');
+    if (claim) throw claim;
+    if (!allowed) throw new Error(noAccess(auth.session.user.email));
+  }
   const { data, error } = await supabase.rpc('campaign_snapshot');
   if (error) throw error;
   return data;
+}
+/** True once the LinkedIn provider is switched on in Supabase Auth, so the button
+ * never appears before it works. */
+export async function linkedInReady(): Promise<boolean> {
+  if (!supabase) return false;
+  try {
+    const r = await fetch(`${env.VITE_SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: env.VITE_SUPABASE_ANON_KEY },
+    });
+    return r.ok && linkedInEnabled(await r.json());
+  } catch {
+    return false;
+  }
+}
+export async function signInWithLinkedIn(): Promise<string> {
+  const { error } = await supabase!.auth.signInWithOAuth({
+    provider: 'linkedin_oidc',
+    options: { redirectTo: location.origin, scopes: 'openid profile email' },
+  });
+  return error?.message ?? '';
 }
 export async function saveData(data: Data, revision: number): Promise<number> {
   if (!supabase) {
