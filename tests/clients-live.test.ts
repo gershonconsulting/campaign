@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { compileCampaign } from '../supabase/functions/_shared/launch.ts';
-import { newStep, type Campaign, type Data } from '../src/model.ts';
+import { metrics, newStep, type Campaign, type Data } from '../src/model.ts';
+import { withEngine } from '../src/live.ts';
 
 const sender = {
   id: 's1',
@@ -145,6 +146,7 @@ test('client workspaces on the engine', { timeout: 180_000 }, async (t) => {
     '202612170003_campaign_engine_refusals',
     '202612180001_campaign_engine_live_view',
     '202612240001_campaign_clients_live',
+    '202612240003_campaign_activity',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
