@@ -67,7 +67,7 @@ test('saving from the app works and keeps knowledge', async () => {
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create schema auth; create table auth.users(id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select '${u}'::uuid $$;`);
-  for (const m of ['202611230001_campaign_workspace', '202612250002_campaign_save_fix'])
+  for (const m of ['202611230001_campaign_workspace', '202612250003_campaign_save_fix'])
     await db.exec(await readFile(`supabase/migrations/${m}.sql`, 'utf8'));
   await db.exec(`insert into auth.users values('${u}');
     insert into campaign_workspaces(id,name) values('${u}','Fake');

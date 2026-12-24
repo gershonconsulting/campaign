@@ -20,7 +20,7 @@ Last updated: 2026-12-24
   Campaigns started directly on the engine are not checked.
 - ✅ Stored per client in the workspace data (`knowledge`); no new table.
 - ❗ Found while testing: `campaign_save` always failed ("old_c is ambiguous"), so nothing edited in the app
-  was ever saved. Fix: migration 202612250002. ❌ Needs Olivier's OK (database), then `campaign-api`, then the site.
+  was ever saved. Fix: migration 202612250003. ❌ Needs Olivier's OK (database), then `campaign-api`, then the site.
 - ❌ No live link with KYC yet: it has no platform key, no value proposition for any client, and no record
   for Gershon, Duke or the other first users.
 
