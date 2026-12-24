@@ -45,8 +45,8 @@ Last updated: 2026-12-24
 ## Connect LinkedIn step (2026-12-24, Olivier's option 97)
 - ✅ A connected account shows "Connected" and no connect button; a lost session shows "Reconnect",
   which signs the same account in again. The server also refuses to send a connected user to Unipile.
-- ❌ Own address auth.gershon.ai for Unipile's sign-in page: CNAME auth -> auth.unipile.com, verify and
-  enable it in the Unipile v2 dashboard, then set the secret UNIPILE_AUTH_DOMAIN=auth.gershon.ai.
+- ✅ Unipile's sign-in page is on auth.gershon.ai with Campaign branding: CNAME auth -> auth.unipile.com
+  (Cloudflare, DNS only: keep the proxy off), verified and activated in the Unipile v2 dashboard.
 
 ## Sign in with LinkedIn (2026-12-24)
 - ✅ Built: LinkedIn button (appears by itself once the provider is on in Supabase Auth);
