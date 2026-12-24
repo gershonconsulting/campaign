@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import {
+  buckets,
+  conversationUrl,
+  rate,
+  sum,
+  verdict,
+  type ResultCampaign,
+} from '../src/results.ts';
+import { BotdogError, profileSlug, syncHistory } from '../supabase/functions/_shared/history.ts';
+
+test('a follow-up link opens the exact thread, or the conversation with that person', () => {
+  assert.equal(
+    conversationUrl('CLASSIC_2-ZmFrZQ==', 'fake-person'),
+    'https://www.linkedin.com/messaging/thread/2-ZmFrZQ==/',
+  );
+  assert.equal(
+    conversationUrl(null, 'josé'),
+    'https://www.linkedin.com/messaging/compose/?recipient=jos%C3%A9',
+  );
+  assert.ok(conversationUrl('CLASSIC_2-x/../../evil?', 'fake').includes('compose/?recipient=fake'));
+  assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
+  assert.equal(profileSlug('https://example.com/'), '');
+});
+
+test('periods, bars and rates', () => {
+  const daily = [
+    { c: 'x', d: '2026-12-01', i: 10, a: 4, m: 4, r: 1 },
+    { c: 'x', d: '2026-12-08', i: 5, a: 1, m: 2, r: 0 },
+    { c: 'y', d: '2026-12-08', i: 1, a: 0, m: 0, r: 0 },
+  ];
+  assert.deepEqual(sum(daily, '2026-12-02'), { i: 6, a: 1, m: 2, r: 0 });
+  assert.deepEqual(sum(daily, '', '9999', 'x'), { i: 15, a: 5, m: 6, r: 1 });
+  assert.equal(buckets(daily, '2026-12-01', '2026-12-08').length, 8);
+  const weeks = buckets(daily, '2026-10-01', '2026-12-08');
+  assert.equal(weeks.at(-1)!.key, '2026-12-07');
+  assert.equal(
+    weeks.reduce((s, b) => s + b.i, 0),
+    16,
+    'no send is lost when grouping',
+  );
+  assert.equal(buckets(daily, '2026-01-01', '2026-12-08').length, 12);
+  assert.equal(rate(243, 543), '44.8%');
+  assert.equal(rate(0, 0), '–');
+});
+
+test('the sentence compares with the average and warns about small numbers', () => {
+  const c = (o: Partial<ResultCampaign>) =>
+    ({ invites: 0, accepted: 0, messages: 0, replies: 0, ...o }) as ResultCampaign;
+  const a = c({ invites: 100, accepted: 40, messages: 40, replies: 4 });
+  const b = c({ messages: 10, replies: 1 });
+  assert.match(verdict(a, [a, b]), /40% of invitations accepted \(your average is 40%\)/);
+  assert.match(verdict(b, [a, b]), /Too few sends/);
+  assert.match(verdict(c({}), [a]), /Nothing has been sent/);
+});
+
+test('campaign results in the database', { timeout: 180_000 }, async (t) => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db: any = new PGlite();
+  const q = async (text: string, params: unknown[] = []) => (await db.query(text, params)).rows;
+  const v = async (text: string, params: unknown[] = []) => (await q(text, params))[0]?.v;
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth;
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+    create table public.campaign_workspaces(id uuid primary key,name text not null,data jsonb not null default '{}',revision bigint not null default 0,updated_at timestamptz not null default now());
+    create table public.campaign_members(user_id uuid primary key,workspace_id uuid references public.campaign_workspaces(id),role text not null default 'owner');
+    create table public.config(owner_key text,key text,value text);
+    create schema vault; create table vault.decrypted_secrets(name text,decrypted_secret text);
+  `);
+  for (const m of [
+    '202611240001_campaign_engine',
+    '202612170001_campaign_engine_live',
+    '202612170002_campaign_engine_switch',
+    '202612170003_campaign_engine_refusals',
+    '202612180001_campaign_engine_live_view',
+    '202612240001_campaign_clients_live',
+    '202612250001_campaign_results',
+  ])
+    await db.exec(
+      await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
+    );
+  const rpc = async (name: string, args: Record<string, unknown> = {}) => {
+    const keys = Object.keys(args);
+    return v(
+      `select public.${name}(${keys.map((k, i) => `${k}=>$${i + 1}`).join(',')}) v`,
+      keys.map((k) =>
+        typeof args[k] === 'object' && !(k === 'p_ids') ? JSON.stringify(args[k]) : args[k],
+      ),
+    );
+  };
+  const make = async (name: string, owner: string | null) => {
+    const w = await rpc('campaign_engine_create_workspace', { p_name: name }),
+      u = randomUUID();
+    await q(
+      'insert into public.campaign_members(user_id,workspace_id,radar_owner) values($1,$2,$3)',
+      [u, w, owner],
+    );
+    return { w, u };
+  };
+  const one = await make('Client One', 'own1'),
+    two = await make('Client Two', null);
+  await q(`insert into public.config values('own1','botdog_api_key','fake-key')`);
+  const as = (u: string) => q(`select set_config('test.uid',$1,false)`, [u]);
+
+  const s = await rpc('campaign_engine_attach_sender', {
+    p_workspace: one.w,
+    p_account: 'acc_fake',
+    p_name: 'Fake Sender',
+  });
+  const c = await v('select public.campaign_engine_create_campaign($1,$2,$3,$4) v', [
+    one.w,
+    s,
+    'Own campaign',
+    JSON.stringify([{ type: 'message', body: 'Hello {{first_name|there}}' }]),
+  ]);
+  await q('select public.campaign_engine_import_contacts($1,$2)', [
+    c,
+    JSON.stringify([
+      { linkedin_public_id: 'fake-1', first_name: 'Fake1', last_name: 'Person' },
+      { linkedin_public_id: 'fake-2', first_name: 'Fake2' },
+    ]),
+  ]);
+  const ct = await v(
+    `update campaign_engine.campaign_contacts set state='finished',chat_id='CLASSIC_2-abc',last_message_at=now()-interval '1 day' where linkedin_public_id='fake-1' returning id v`,
+  );
+
+  await t.test('a reply is recorded without its text', async () => {
+    assert.equal(
+      await rpc('campaign_engine_reply', {
+        p_contact: ct,
+        p_chat: 'CLASSIC_2-abc',
+        p_message: 'm1',
+        p_text: 'private words',
+        p_at: '2026-12-24T10:00:00Z',
+      }),
+      true,
+    );
+    const dump = JSON.stringify([
+      await q('select * from campaign_engine.inbox_messages'),
+      await q('select * from campaign_engine.campaign_events'),
+    ]);
+    assert.ok(!dump.includes('private words'));
+    await assert.rejects(q(`update campaign_engine.inbox_messages set text='x'`), /inbox_no_text/);
+  });
+
+  const old = '11111111-1111-4111-8111-111111111111';
+  const calls: string[] = [];
+  const get = async (path: string, key: string) => {
+    calls.push(path);
+    assert.equal(key, 'fake-key');
+    if (path === 'campaigns')
+      return [
+        { id: old, name: ' Old one ', status: 'COMPLETED', createdAt: '2026-12-01T00:00:00Z' },
+      ];
+    if (path.endsWith('/statistics'))
+      return {
+        statistics: {
+          totalLeadCount: 50,
+          totalLeadsInProgress: 1,
+          totalLeadsSkipped: 2,
+          invitationsSent: 20,
+          invitationsAccepted: 8,
+          messagesSent: 8,
+          messagesReplied: 2,
+          profileVisits: 30,
+        },
+      };
+    if (path.startsWith('analytics'))
+      return {
+        data: [
+          {
+            date: '2026-12-02',
+            invitationsSent: 20,
+            invitationsAccepted: 8,
+            messagesSent: 8,
+            messagesReplied: 2,
+          },
+          {
+            date: '2026-12-03',
+            invitationsSent: 0,
+            invitationsAccepted: 0,
+            messagesSent: 0,
+            messagesReplied: 0,
+          },
+        ],
+      };
+    const lead = (n: number, more = {}) => ({
+      id: `lead${n}`,
+      campaignId: old,
+      name: `Old ${n}`,
+      linkedinProfile: `https://www.linkedin.com/in/old-${n}`,
+      company: null,
+      job: 'CEO',
+      repliedAt: `2026-12-0${n + 2}T00:00:00Z`,
+      ...more,
+    });
+    return path.includes('cursor=')
+      ? { data: [lead(2), lead(3, { linkedinProfile: 'nope' })], nextCursor: null }
+      : { data: [lead(1)], nextCursor: 'next' };
+  };
+
+  await t.test('earlier campaigns are copied with every page of replies', async () => {
+    const r = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
+    assert.deepEqual(r, { waiting: 1, updated: 1, replies: 2 });
+    assert.ok(
+      calls.includes(`analytics/daily?campaignId=${old}&startDate=2026-12-01&endDate=2026-12-24`),
+    );
+    const again = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
+    assert.equal(again.updated, 0, 'a finished campaign is refreshed once a day');
+    const failed = await syncHistory(rpc, async () => {
+      throw new BotdogError(429);
+    });
+    assert.equal(failed.updated, 0);
+  });
+
+  await t.test('a member sees one list of results for both kinds of campaign', async () => {
+    await as(one.u);
+    const r = await rpc('campaign_results');
+    const by = Object.fromEntries(r.campaigns.map((x: any) => [x.name, x]));
+    assert.deepEqual(
+      [by['Old one'].invites, by['Old one'].accepted, by['Old one'].replies, by['Old one'].todo],
+      [20, 8, 2, 2],
+    );
+    assert.deepEqual([by['Own campaign'].contacts, by['Own campaign'].replies], [2, 1]);
+    assert.equal(r.daily.filter((d: any) => d.c === old).length, 1, 'empty days are left out');
+    const p = await rpc('campaign_people', { p_campaign: c, p_search: 'fake1' });
+    assert.deepEqual([p.total, p.rows[0].thread, p.steps.length], [1, 'CLASSIC_2-abc', 1]);
+  });
+
+  await t.test('follow-ups can be closed, and stay closed after a refresh', async () => {
+    let f = await rpc('campaign_followups');
+    assert.deepEqual(
+      f.map((x: any) => [x.slug, x.done]),
+      [
+        ['fake-1', false],
+        ['old-2', false],
+        ['old-1', false],
+      ],
+    );
+    assert.ok(f.every((x: any) => !('text' in x)));
+    assert.equal(
+      await rpc('campaign_followup_done', { p_source: 'botdog', p_ids: ['lead2'], p_done: true }),
+      1,
+    );
+    assert.equal(
+      await rpc('campaign_followup_done', { p_source: 'campaign', p_ids: [ct], p_done: true }),
+      1,
+    );
+    await syncHistory(rpc, get);
+    f = await rpc('campaign_followups');
+    assert.deepEqual(
+      f.map((x: any) => x.done),
+      [true, true, false],
+    );
+    // A newer reply opens it again.
+    await q(
+      `update campaign_engine.history_replies set replied_at=now()+interval '1 minute' where id='lead2'`,
+    );
+    assert.equal((await rpc('campaign_followups'))[0].done, false);
+  });
+
+  await t.test('another workspace sees and changes nothing', async () => {
+    await as(two.u);
+    assert.deepEqual((await rpc('campaign_results')).campaigns, []);
+    assert.deepEqual(await rpc('campaign_followups'), []);
+    assert.equal(
+      await rpc('campaign_followup_done', { p_source: 'botdog', p_ids: ['lead1'], p_done: true }),
+      0,
+    );
+    await assert.rejects(rpc('campaign_people', { p_campaign: c }), /Unknown campaign/);
+    await as(randomUUID());
+    for (const f of ['campaign_results', 'campaign_followups'])
+      await assert.rejects(rpc(f), /membership/);
+    const may = (r: string, f: string) =>
+      v('select has_function_privilege($1,$2,$3) v', [r, `public.${f}`, 'execute']);
+    for (const f of [
+      'campaign_history_sources()',
+      'campaign_history_list(uuid,jsonb,int)',
+      'campaign_history_save(uuid,uuid,jsonb,jsonb)',
+      'campaign_history_replies(uuid,jsonb)',
+      'campaign_engine_reply(uuid,text,text,text,timestamptz)',
+    ])
+      for (const r of ['anon', 'authenticated']) assert.equal(await may(r, f), false, f);
+    assert.equal(await may('anon', 'campaign_results()'), false);
+    assert.equal(await may('authenticated', 'campaign_results()'), true);
+  });
+});

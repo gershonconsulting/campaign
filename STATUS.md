@@ -12,6 +12,19 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
+## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
+- ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
+- ✅ Olivier's rule: conversations are NOT collected. A reply is stored as who and when; a database
+  constraint (`inbox_no_text`) refuses text. "Open conversation" links straight to LinkedIn:
+  `/messaging/thread/<id>/` when the thread is known, else `/messaging/compose/?recipient=<slug>`
+  (both checked on his account 2026-12-24).
+- ✅ Earlier Botdog campaigns: `campaign-history` copies totals, daily numbers and who replied from
+  Botdog's API (GET only). Running campaigns hourly, finished ones daily, 10 per run.
+  The key is the one saved in Radar for the member's `campaign_members.radar_owner`.
+- Known limit: Campaign cannot see whether he already answered on LinkedIn; "Done" is manual.
+- ❌ Install: migration 202612250001_campaign_results.sql (does not need 202612240002), functions
+  `campaign-history` and `campaign-reconcile`, their two cron jobs (supabase/ops/install-results-cron.sql).
+
 ## Client workspaces and M4 detection (2026-12-24) ✅ built and tested (PR #20), ❌ not installed or deployed
 - ✅ One workspace per client; one LinkedIn account belongs to exactly one workspace.
 - ✅ "Connect LinkedIn account" links the account to that workspace (screen + engine).
@@ -20,10 +33,9 @@ Last updated: 2026-12-24
 - ✅ "Stop all sending" in Settings really stops that workspace. New workspaces start stopped.
 - ✅ Replies and acceptances: `campaign-reconcile` polls; follow-ups re-check the chat first.
 - ✅ `campaign_members.radar_owner` links a login to its Radar account when emails differ.
-- ✅ Inbox shows replies found on LinkedIn; answering happens in LinkedIn.
 - Likely cause of the refused invitations on 2026-12-17: another campaign (notes signed BD32)
   sends 23–37 invitations a day from Olivier's own account.
-- ❌ Overview, Contacts and Reports still read the browser draft.
+- ❌ Contacts still reads the browser draft.
 
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
 - ✅ `campaign_engine_report()` installed on the Radar database and checked on live data.
@@ -74,7 +86,7 @@ Last updated: 2026-12-24
 - ❌ M4 rest: webhooks, automatic resolution of ambiguous sends, replying from the app.
 - ❌ M5: running-campaign source integration/write-back.
 - ❌ M6: production deployment via workflow, login/membership and health verification.
-- ❌ M7: Overview dashboard in the app (issue #9).
+- ❌ M7 (issue #9): dashboard live; still missing health score, best-time heatmap, audience, weekly goal.
 - ❌ Rotate the Unipile test key in Vault before go-live (Claude).
 
 ## Tests

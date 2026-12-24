@@ -1,17 +1,7 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { engineInbox, engineLive, type Reply } from './store';
-import {
-  campaignNote,
-  engineLine,
-  percent,
-  settled,
-  title,
-  totals,
-  workingDays,
-  type EngineLive,
-} from './live';
-import { Avatar, Badge, Button, Panel } from './ui';
+import { engineLive } from './store';
+import { engineLine, title, workingDays, type EngineLive } from './live';
+import { Avatar, Badge, Panel } from './ui';
 
 /** Loads the real engine state for the signed-in workspace. `null` = not
  * available (local drafts), `undefined` = loading. */
@@ -31,107 +21,6 @@ export function useEngineLive() {
     };
   }, [tick]);
   return { live, error, reload: () => setTick((x) => x + 1) };
-}
-
-const when = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-      })
-    : '—';
-
-export function LiveCampaigns() {
-  const { live, error, reload } = useEngineLive();
-  if (live === null && !error) return null;
-  if (error)
-    return (
-      <div className="notice" role="alert">
-        Live campaigns could not be loaded: {error}
-      </div>
-    );
-  if (!live) return <div className="notice subtle">Loading live campaigns…</div>;
-  const t = totals(live);
-  return (
-    <Panel className="table-panel live-panel">
-      <div className="table-toolbar">
-        <span>
-          <strong>Live on LinkedIn</strong>
-          <small className="muted">
-            {' '}
-            · {live.campaigns.length} campaigns · {t.messages} messages · {t.invites} invitations
-            sent
-          </small>
-        </span>
-        <span className="row">
-          <Badge tone={live.engine?.sending_enabled ? 'connected' : 'paused'}>
-            {engineLine(live)}
-          </Badge>
-          <Button onClick={reload}>
-            <RefreshCw size={15} />
-            Refresh
-          </Button>
-        </span>
-      </div>
-      <div className="table-wrap">
-        <table className="campaign-table">
-          <thead>
-            <tr>
-              <th>Campaign</th>
-              <th>Status</th>
-              <th>Progress</th>
-              <th>Invitations</th>
-              <th>Messages</th>
-              <th>Replies</th>
-              <th>Started</th>
-            </tr>
-          </thead>
-          <tbody>
-            {live.campaigns.map((c) => (
-              <tr key={c.id}>
-                <td>
-                  <strong>{c.name}</strong>
-                  <small>{campaignNote(c)}</small>
-                </td>
-                <td>
-                  <Badge>{title(c.status)}</Badge>
-                </td>
-                <td>
-                  <div className="progress">
-                    <i style={{ width: `${percent(c)}%` }} />
-                  </div>
-                  <small>
-                    {settled(c)} / {c.contacts} prospects
-                  </small>
-                </td>
-                <td>
-                  <strong>{c.invites_sent}</strong>
-                </td>
-                <td>
-                  <strong>{c.messages_sent}</strong>
-                </td>
-                <td>
-                  <strong>{c.replied}</strong>
-                </td>
-                <td>{when(c.started_at)}</td>
-              </tr>
-            ))}
-            {!live.campaigns.length && (
-              <tr>
-                <td colSpan={7}>No campaign has been loaded on the sending engine yet.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-      <small className="muted live-foot">
-        Read from the sending engine at {when(live.generated_at)}. Replies are checked every few
-        minutes.
-      </small>
-    </Panel>
-  );
 }
 
 export function LiveSenders() {
@@ -185,68 +74,5 @@ export function LiveSenders() {
         </Panel>
       ))}
     </div>
-  );
-}
-
-/** Replies the engine found on LinkedIn. Answering happens in LinkedIn. */
-export function LiveInbox() {
-  const [replies, setReplies] = useState<Reply[] | null | undefined>(undefined),
-    [error, setError] = useState('');
-  useEffect(() => {
-    let on = true;
-    engineInbox()
-      .then((r) => on && setReplies(r))
-      .catch((e) => on && (setReplies(null), setError((e as Error).message)));
-    return () => {
-      on = false;
-    };
-  }, []);
-  if (error)
-    return (
-      <div className="notice" role="alert">
-        Replies could not be loaded: {error}
-      </div>
-    );
-  if (replies === null) return null;
-  if (!replies) return <div className="notice subtle">Loading replies…</div>;
-  return (
-    <Panel className="table-panel live-panel">
-      <div className="table-toolbar">
-        <strong>Replies from LinkedIn</strong>
-        <small className="muted">{replies.length} received</small>
-      </div>
-      <div className="table-wrap">
-        <table className="campaign-table">
-          <thead>
-            <tr>
-              <th>Prospect</th>
-              <th>Reply</th>
-              <th>Campaign</th>
-              <th>Received</th>
-            </tr>
-          </thead>
-          <tbody>
-            {replies.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <a href={r.profile} target="_blank" rel="noreferrer">
-                    <strong>{r.name}</strong>
-                  </a>
-                  <small>{r.company}</small>
-                </td>
-                <td style={{ whiteSpace: 'pre-wrap' }}>{r.text}</td>
-                <td>{r.campaign}</td>
-                <td>{when(r.at)}</td>
-              </tr>
-            ))}
-            {!replies.length && (
-              <tr>
-                <td colSpan={4}>No replies yet. They appear here within minutes.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
   );
 }
