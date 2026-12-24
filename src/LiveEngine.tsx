@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { engineLive } from './store';
-import { engineLine, title, workingDays, type EngineLive, type LiveSender } from './live';
+import {
+  engineLine,
+  sessionLost,
+  title,
+  workingDays,
+  type EngineLive,
+  type LiveSender,
+} from './live';
 import { Avatar, Badge, Button, Panel } from './ui';
 
 /** Loads the real engine state for the signed-in workspace. `null` = not
@@ -25,13 +32,16 @@ export function useEngineLive() {
 }
 
 export function LiveSenders({
+  live,
+  error,
   stopped,
   onAdjust,
 }: {
+  live: EngineLive | null | undefined;
+  error: string;
   stopped: boolean;
   onAdjust: (s: LiveSender) => void;
 }) {
-  const { live, error } = useEngineLive();
   if (live === null && !error) return null;
   if (error)
     return (
@@ -55,7 +65,10 @@ export function LiveSenders({
                 </small>
               </span>
             </div>
-            <Badge tone={s.status === 'active' ? 'connected' : 'paused'}>{title(s.status)}</Badge>
+            <div className="row">
+              {!sessionLost(s) && <Badge tone="connected">Connected</Badge>}
+              {s.status !== 'active' && <Badge tone="paused">{title(s.status)}</Badge>}
+            </div>
           </div>
           {s.paused_reason && <div className="notice">Paused: {s.paused_reason}</div>}
           <div className="sender-limits">

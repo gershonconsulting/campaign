@@ -71,6 +71,15 @@ export function campaignNote(c: LiveCampaign): string {
   return parts.join(' · ');
 }
 
+/** What the LinkedIn accounts screen offers: nothing once an account is connected. */
+export type ConnectStep = 'connect' | 'reconnect' | 'connected';
+export const sessionLost = (s: Pick<LiveSender, 'status' | 'paused_reason'>) =>
+  s.status === 'disconnected' || /^account\.status\./.test(s.paused_reason || '');
+export function connectStep(senders: Pick<LiveSender, 'status' | 'paused_reason'>[]): ConnectStep {
+  if (!senders.length) return 'connect';
+  return senders.some(sessionLost) ? 'reconnect' : 'connected';
+}
+
 /** The state of the sending switch in words. */
 export function engineLine(e: EngineLive, stopped = false): string {
   if (stopped) return 'Sending is OFF · stopped in Settings';
