@@ -25,6 +25,19 @@ Last updated: 2026-12-24
   sends 23–37 invitations a day from Olivier's own account.
 - ❌ Overview, Contacts and Reports still read the browser draft.
 
+## Radar campaigns out of Botdog (2026-12-24) ❌ drafts ready, not started
+- ✅ Drafts on the engine: "Radar Prospects — invitation + 3 messages" (add2f055) and
+  "Radar Bridges — invitation only" (cf3f022a). Texts copied word for word from Botdog 26.
+- ✅ Left out: anyone Botdog invited, connected, stopped or skipped, and 1st-degree contacts.
+- ❌ Migration 202612240002_campaign_radar_feed.sql (after 202612240001): invitation-only start,
+  lookups paced by daily limits, no message to people already connected, Radar feed every
+  10 minutes into the running campaign, best grade first. Not installed.
+- Cutover order: install 202612240001 + 202612240002 and the reconcile function; unschedule
+  radar-botdog-push; in Botdog pause "Profile Visit" and "Send Invitation" on 26 and 28 (messages
+  stay on); start both drafts; run campaign_engine_radar_feed().
+- Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
+- Pending invitations are not withdrawn automatically (Botdog did after 30 days).
+
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
 - ✅ `campaign_engine_report()` installed on the Radar database and checked on live data.
 - ✅ Endpoint `campaign-daily-report` deployed; preview mode (`send:false`) returns 200.
