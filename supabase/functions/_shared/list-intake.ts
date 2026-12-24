@@ -64,15 +64,26 @@ export async function readList(
     const { data: auth, error: authError } = await db.auth.admin.getUserById(userId);
     if (authError || !auth.user?.email || !auth.user.email_confirmed_at)
       throw new IntakeError('A verified sign-in is required for Radar.');
-    const { data: owners, error: ownerError } = await db
-      .from('users')
-      .select('owner_key')
-      .eq('email', auth.user.email.toLowerCase())
-      .limit(2);
-    if (ownerError || owners?.length !== 1 || !owners[0].owner_key)
-      throw new IntakeError(
-        'Your Radar account needs to be linked to this workspace before importing.',
-      );
+    // The administrator's link wins; otherwise the verified sign-in email decides.
+    const { data: member, error: memberError } = await db
+      .from('campaign_members')
+      .select('radar_owner')
+      .eq('user_id', userId)
+      .single();
+    if (memberError) throw new IntakeError('Workspace operator access required.');
+    let owner = member?.radar_owner as string | null;
+    if (!owner) {
+      const { data: owners, error: ownerError } = await db
+        .from('users')
+        .select('owner_key')
+        .eq('email', auth.user.email.toLowerCase())
+        .limit(2);
+      if (ownerError || owners?.length !== 1 || !owners[0].owner_key)
+        throw new IntakeError(
+          'Your Radar account needs to be linked to this workspace before importing.',
+        );
+      owner = owners[0].owner_key;
+    }
     // Verified Radar schema: targets is keyed by owner_key + lead_id. Ownership
     // never comes from a browser-supplied filter or a guessed default owner.
     let query = db
@@ -80,7 +91,7 @@ export async function readList(
       .select(
         'lead_id,first_name,last_name,title,company,linkedin_url,country,city,language,grade,selected',
       )
-      .eq('owner_key', owners[0].owner_key)
+      .eq('owner_key', owner)
       .or('selected.eq.true,selected.is.null')
       .order('lead_id')
       .range(offset, offset + 99);

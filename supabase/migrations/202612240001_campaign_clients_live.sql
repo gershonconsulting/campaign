@@ -12,6 +12,10 @@ alter table campaign_engine.campaigns add column app_campaign_id text;
 create unique index campaign_app_id on campaign_engine.campaigns(workspace_id,app_campaign_id)
   where app_campaign_id is not null;
 
+-- Which Radar account a member imports from. Set by an administrator only: people
+-- often sign in to Radar and to Campaign with different email addresses.
+alter table public.campaign_members add column radar_owner text;
+
 -- New client workspace. Sending starts stopped ("Stop all sending" is on).
 create function public.campaign_engine_create_workspace(p_name text,p_timezone text default 'America/New_York') returns uuid
 language plpgsql security definer set search_path=pg_catalog,pg_temp as $$

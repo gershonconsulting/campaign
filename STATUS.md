@@ -12,13 +12,14 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Client workspaces and M4 detection (2026-12-24) ✅ built and tested, install status below
+## Client workspaces and M4 detection (2026-12-24) ✅ built and tested (PR #20), ❌ not installed or deployed
 - ✅ One workspace per client; one LinkedIn account belongs to exactly one workspace.
 - ✅ "Connect LinkedIn account" links the account to that workspace (screen + engine).
 - ✅ Start / Pause / Resume / Archive in the app act on the sending engine. Unsupported steps
   (InMail, reactions, company invites, A/B, scheduled start) are refused, never approximated.
 - ✅ "Stop all sending" in Settings really stops that workspace. New workspaces start stopped.
 - ✅ Replies and acceptances: `campaign-reconcile` polls; follow-ups re-check the chat first.
+- ✅ `campaign_members.radar_owner` links a login to its Radar account when emails differ.
 - ✅ Inbox shows replies found on LinkedIn; answering happens in LinkedIn.
 - Likely cause of the refused invitations on 2026-12-17: another campaign (notes signed BD32)
   sends 23–37 invitations a day from Olivier's own account.
