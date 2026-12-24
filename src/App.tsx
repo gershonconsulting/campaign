@@ -54,17 +54,9 @@ import {
   maxLimits,
   renderVariables,
 } from './model';
-import {
-  loadData,
-  saveData,
-  isLocal,
-  supabase,
-  providerAction,
-  linkedinStatus,
-  type LinkedInStatus,
-} from './store';
+import { loadData, saveData, isLocal, supabase, providerAction, workspaceName } from './store';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
-import { LiveCampaigns, LiveSenders } from './LiveEngine';
+import { LiveCampaigns, LiveInbox, LiveSenders } from './LiveEngine';
 import Sequence from './Sequence';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
@@ -102,7 +94,8 @@ export default function App() {
     [create, setCreate] = useState(false),
     [notifications, setNotifications] = useState(false),
     [mobile, setMobile] = useState(false),
-    [saving, setSaving] = useState(false);
+    [saving, setSaving] = useState(false),
+    [workspace, setWorkspace] = useState('Workspace');
   const revision = useRef(0),
     pending = useRef(Promise.resolve()),
     latest = useRef<Data | null>(null),
@@ -132,6 +125,7 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     setLoading(true);
+    workspaceName().then(setWorkspace);
     loadData()
       .then((r) => {
         revision.current = r.revision;
@@ -195,6 +189,21 @@ export default function App() {
   const unread = data.conversations.filter((c) => c.unread).length;
   const updateCampaign = (c: Campaign) =>
     change((d) => ({ ...d, campaigns: d.campaigns.map((x) => (x.id === c.id ? c : x)) }));
+  /** Runs an engine action, then reloads what the server now holds. */
+  async function onEngine(action: string, payload: unknown) {
+    try {
+      await pending.current;
+      await providerAction(action, payload);
+      const fresh = await loadData();
+      revision.current = fresh.revision;
+      latest.current = fresh.data;
+      setData(fresh.data);
+      return true;
+    } catch (e) {
+      notify((e as Error).message);
+      return false;
+    }
+  }
   async function lifecycle(c: Campaign, status: Campaign['status']) {
     if (status === 'Running') {
       if (c.conditionalWorkflow) {
@@ -210,21 +219,18 @@ export default function App() {
         notify('Sign in to the connected workspace before starting a campaign.');
         return;
       }
-      {
-        try {
-          await pending.current;
-          await providerAction('start-campaign', { campaignId: c.id });
-          const fresh = await loadData();
-          revision.current = fresh.revision;
-          latest.current = fresh.data;
-          setData(fresh.data);
-          notify('Campaign started.');
-          return;
-        } catch (e) {
-          notify((e as Error).message);
-          return;
-        }
-      }
+      const resumed = !!c.startedAt;
+      const done = resumed
+        ? await onEngine('set-campaign', { campaignId: c.id, status: 'running' })
+        : await onEngine('start-campaign', { campaignId: c.id });
+      if (done) notify(resumed ? 'Campaign resumed.' : 'Campaign started.');
+      return;
+    }
+    if (!isLocal && c.startedAt) {
+      // Started campaigns live on the sending engine: it must stop first.
+      if (await onEngine('set-campaign', { campaignId: c.id, status: status.toLowerCase() }))
+        notify(`Campaign ${status.toLowerCase()}.`);
+      return;
     }
     updateCampaign({
       ...c,
@@ -260,9 +266,10 @@ export default function App() {
           </span>
         </a>
         <div className="workspace-chip">
-          <span className="workspace-icon">G</span>
+          <span className="workspace-icon">{workspace.charAt(0).toUpperCase()}</span>
           <span>
-            Gershon Consulting<small>Outreach workspace</small>
+            {workspace}
+            <small>Outreach workspace</small>
           </span>
         </div>
         <div className="nav-label">WORKSPACE</div>
@@ -302,7 +309,8 @@ export default function App() {
         <div className="sidebar-foot">
           <Avatar name="Gershon Consulting" small />
           <span>
-            Gershon Consulting<small>{isLocal ? 'Local drafts' : 'Connected workspace'}</small>
+            {workspace}
+            <small>{isLocal ? 'Local drafts' : 'Connected workspace'}</small>
           </span>
           {supabase && (
             <button className="icon-btn" title="Sign out" onClick={() => supabase!.auth.signOut()}>
@@ -1895,6 +1903,7 @@ function InboxView({ data, change, notify }: Props) {
   return (
     <>
       <Heading title="Inbox" description="One place for the conversations your outreach starts." />
+      <LiveInbox />
       <div className="inbox-layout">
         <div className="conversation-list">
           <div className="inbox-search">
@@ -2112,19 +2121,11 @@ function InboxView({ data, change, notify }: Props) {
 }
 function Senders({ data, change, notify }: Props) {
   const [editing, setEditing] = useState<Sender | null>(null),
-    [busy, setBusy] = useState(false),
-    [live, setLive] = useState<LinkedInStatus | null | undefined>(undefined);
-  useEffect(() => {
-    let on = true;
-    linkedinStatus().then((s) => on && setLive(s));
-    return () => {
-      on = false;
-    };
-  }, []);
+    [busy, setBusy] = useState(false);
   async function connect() {
     setBusy(true);
     try {
-      const result = await providerAction('connect-sender', { clientId: data.clients[0]?.id });
+      const result = await providerAction('connect-sender', {});
       if (result.url) location.assign(result.url);
     } catch (e) {
       notify((e as Error).message);
@@ -2143,21 +2144,8 @@ function Senders({ data, change, notify }: Props) {
           {busy ? 'Connecting…' : 'Connect LinkedIn account'}
         </Button>
       </Heading>
-      {live !== null && (
-        <div
-          className={`notice live-status ${live?.connected ? 'ok' : live ? 'bad' : ''}`}
-          role="status"
-        >
-          <span className={`live-dot ${live?.connected ? 'ok' : live ? 'bad' : ''}`} />
-          {live === undefined
-            ? 'Checking the live LinkedIn connection…'
-            : live.connected
-              ? `Live LinkedIn connection (Unipile): Connected · checked ${new Date(live.checkedAt || Date.now()).toLocaleTimeString()}`
-              : 'Live LinkedIn connection (Unipile): Not connected. Campaigns will not send until it is restored.'}
-        </div>
-      )}
       <LiveSenders />
-      {!data.senders.length && isLocal && (
+      {!data.senders.length && (
         <Empty
           title="No sender assigned"
           description="Connect your LinkedIn account to assign a sender to your campaign."
@@ -2646,7 +2634,7 @@ function SettingsView({ data, change, notify }: Props) {
                 data.senders.some((s) => s.providerId) ? 'Configured' : 'Setup required',
                 'Hosted sender connection and cloud execution',
               ],
-              ['Radar', 'Setup required', 'Import prospects and write campaign status back'],
+              ['Radar', isLocal ? 'Setup required' : 'Configured', 'Import your own prospects'],
               ['Email reports', 'Setup required', 'Daily and weekly report delivery'],
             ].map(([name, status, description]) => (
               <div className="integration-row" key={name}>
@@ -2658,27 +2646,29 @@ function SettingsView({ data, change, notify }: Props) {
               </div>
             ))}
           </Panel>
-          <Panel title="Deployment setup">
-            <p>Configure the database and provider through the deployment environment.</p>
-            <ol className="setup-list">
-              <li>Create a Supabase project and run the included migration.</li>
-              <li>Configure sign-in and add workspace members.</li>
-              <li>Set the Unipile server credentials and connect a test sender.</li>
-              <li>Configure the Radar import endpoint.</li>
-              <li>Run the acceptance checks before live outreach.</li>
-            </ol>
-            <a
-              className="text-btn"
-              href="https://github.com/gershonconsulting/campaign"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Repository and setup guide <ExternalLink size={15} />
-            </a>
-            <div className="notice subtle">
-              API credentials belong in server secrets. Never paste them into message templates.
-            </div>
-          </Panel>
+          {isLocal && (
+            <Panel title="Deployment setup">
+              <p>Configure the database and provider through the deployment environment.</p>
+              <ol className="setup-list">
+                <li>Create a Supabase project and run the included migration.</li>
+                <li>Configure sign-in and add workspace members.</li>
+                <li>Set the Unipile server credentials and connect a test sender.</li>
+                <li>Configure the Radar import endpoint.</li>
+                <li>Run the acceptance checks before live outreach.</li>
+              </ol>
+              <a
+                className="text-btn"
+                href="https://github.com/gershonconsulting/campaign"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Repository and setup guide <ExternalLink size={15} />
+              </a>
+              <div className="notice subtle">
+                API credentials belong in server secrets. Never paste them into message templates.
+              </div>
+            </Panel>
+          )}
         </div>
       )}
     </>

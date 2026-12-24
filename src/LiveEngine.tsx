@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { engineLive } from './store';
+import { engineInbox, engineLive, type Reply } from './store';
 import {
   campaignNote,
   engineLine,
@@ -127,7 +127,8 @@ export function LiveCampaigns() {
         </table>
       </div>
       <small className="muted live-foot">
-        Read from the sending engine at {when(live.generated_at)}. Replies are not detected yet.
+        Read from the sending engine at {when(live.generated_at)}. Replies are checked every few
+        minutes.
       </small>
     </Panel>
   );
@@ -184,5 +185,68 @@ export function LiveSenders() {
         </Panel>
       ))}
     </div>
+  );
+}
+
+/** Replies the engine found on LinkedIn. Answering happens in LinkedIn. */
+export function LiveInbox() {
+  const [replies, setReplies] = useState<Reply[] | null | undefined>(undefined),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let on = true;
+    engineInbox()
+      .then((r) => on && setReplies(r))
+      .catch((e) => on && (setReplies(null), setError((e as Error).message)));
+    return () => {
+      on = false;
+    };
+  }, []);
+  if (error)
+    return (
+      <div className="notice" role="alert">
+        Replies could not be loaded: {error}
+      </div>
+    );
+  if (replies === null) return null;
+  if (!replies) return <div className="notice subtle">Loading replies…</div>;
+  return (
+    <Panel className="table-panel live-panel">
+      <div className="table-toolbar">
+        <strong>Replies from LinkedIn</strong>
+        <small className="muted">{replies.length} received</small>
+      </div>
+      <div className="table-wrap">
+        <table className="campaign-table">
+          <thead>
+            <tr>
+              <th>Prospect</th>
+              <th>Reply</th>
+              <th>Campaign</th>
+              <th>Received</th>
+            </tr>
+          </thead>
+          <tbody>
+            {replies.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <a href={r.profile} target="_blank" rel="noreferrer">
+                    <strong>{r.name}</strong>
+                  </a>
+                  <small>{r.company}</small>
+                </td>
+                <td style={{ whiteSpace: 'pre-wrap' }}>{r.text}</td>
+                <td>{r.campaign}</td>
+                <td>{when(r.at)}</td>
+              </tr>
+            ))}
+            {!replies.length && (
+              <tr>
+                <td colSpan={4}>No replies yet. They appear here within minutes.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }

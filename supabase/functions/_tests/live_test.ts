@@ -62,9 +62,18 @@ async function run(
               provider_id: 'ACoA_fake',
               chat_id: body.p_action === 'followup-action' ? 'chat_fake' : null,
               text: 'PRIVATE-TEXT for this person',
+              ...(body.p_action === 'guarded-action'
+                ? { chat_id: 'chat_fake', contact_id: 'contact-1', since: '2026-12-20T10:00:00Z' }
+                : {}),
             },
       );
-    assert(name !== 'campaign_engine_reserve_provider', 'Queue actions must not reserve twice');
+    if (name === 'campaign_engine_reserve_provider') {
+      assert(
+        actions.some((a) => a.id === 'guarded-action'),
+        'Queue actions must not reserve twice',
+      );
+      return Response.json(0);
+    }
     return Response.json(true);
   };
   try {
@@ -219,4 +228,43 @@ Deno.test('kill switch: database setting off, or the emergency brake, sends noth
     assert(r.result.actions.length === 0 && r.provided.length === 0);
     assert(names(r) === 'claim');
   }
+});
+
+const guarded =
+  (inbound: boolean, sent: string[]): Provider =>
+  (url) => {
+    if (url.pathname.endsWith('/messages'))
+      return Response.json({
+        data: [
+          { id: 'm-ours', is_sender: true, timestamp: '2026-12-20T10:00:00Z', text: 'ours' },
+          { id: 'm-old', is_sender: false, timestamp: '2026-12-01T10:00:00Z', text: 'old chat' },
+          ...(inbound
+            ? [{ id: 'm-reply', is_sender: false, timestamp: '2026-12-21T09:00:00Z', text: 'Yes' }]
+            : []),
+        ],
+      });
+    sent.push(url.pathname);
+    return Response.json({ message_id: 'msg_9' });
+  };
+Deno.test('a follow-up is never sent to someone who already replied', async () => {
+  const sent: string[] = [];
+  const r = await run([live('guarded-action', 'message')], guarded(true, sent));
+  assert(r.result.actions[0].outcome === 'replied' && sent.length === 0);
+  assert(
+    names(r) === 'claim,dispatch_begin,reserve_provider,dispatch_release,reply,claim',
+    names(r),
+  );
+  assert(r.rpcs.find((x) => x.name.endsWith('_reply'))!.args.p_message === 'm-reply');
+});
+Deno.test('a follow-up goes out when only older messages exist', async () => {
+  const sent: string[] = [];
+  const r = await run([live('guarded-action', 'message')], guarded(false, sent));
+  assert(r.result.actions[0].outcome === 'sent' && sent.length === 1);
+});
+Deno.test('a follow-up is released, not sent, when the conversation cannot be read', async () => {
+  const r = await run([live('guarded-action', 'message')], () =>
+    Response.json({}, { status: 503 }),
+  );
+  assert(r.result.actions[0].outcome === 'retry' && r.provided.length === 1);
+  assert(names(r).includes('dispatch_release,retry'));
 });

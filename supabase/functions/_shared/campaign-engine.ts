@@ -1,5 +1,13 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { getUser, sendInChat, sendInvitation, startChat, UnipileError } from './unipile-v2.ts';
+import {
+  getUser,
+  listMessages,
+  sendInChat,
+  sendInvitation,
+  startChat,
+  UnipileError,
+} from './unipile-v2.ts';
+import { firstReply, reconcile } from './reconcile.ts';
 
 type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 type Claimed = {
@@ -14,7 +22,7 @@ type Claimed = {
 const RESERVED = { reserved: true };
 
 /** Scheduler-only endpoints. A separate secret is not a user's Supabase token. */
-export function engineHandler(task: 'planner' | 'worker') {
+export function engineHandler(task: 'planner' | 'worker' | 'reconcile') {
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const supplied = req.headers.get('x-campaign-cron-secret') || '';
@@ -41,6 +49,7 @@ export function engineHandler(task: 'planner' | 'worker') {
       return new Response('Unauthorized', { status: 401 });
     }
     try {
+      if (task === 'reconcile') return Response.json(await reconcile(rpc));
       // Kill switch: the database setting (default off), which the claim itself
       // also enforces. CAMPAIGN_SENDING_ENABLED=false is an extra emergency brake.
       const config = await rpc('campaign_engine_config');
@@ -116,6 +125,31 @@ export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
   }
   const send = await rpc('campaign_engine_dispatch_begin', claim);
   if (!send?.intent) return `refused:${send?.refused || 'unknown'}`;
+  // Never follow up on someone who already answered: look at the conversation
+  // first. Nothing has been sent yet, so any failure here releases the send.
+  if (send.chat_id && send.since) {
+    try {
+      const page = await listMessages(send.account, send.chat_id);
+      const reply = firstReply(page.data as any[], send.since);
+      if (reply) {
+        await rpc('campaign_engine_dispatch_release', { p_intent: send.intent });
+        await rpc('campaign_engine_reply', {
+          p_contact: send.contact_id,
+          p_chat: send.chat_id,
+          p_message: reply.id,
+          p_text: reply.text || '',
+          p_at: reply.timestamp,
+        });
+        return 'replied';
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Engine database operation failed')
+        throw error;
+      await rpc('campaign_engine_dispatch_release', { p_intent: send.intent });
+      await retry(error);
+      return 'retry';
+    }
+  }
   // The intent is committed. From here a crash or timeout is "ambiguous".
   let result: Record<string, unknown>;
   try {

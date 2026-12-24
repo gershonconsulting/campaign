@@ -27,3 +27,7 @@ verify_jwt = false
 [functions.campaign-list-sync]
 verify_jwt = false
 # Dedicated scheduler secret; read-only source fetches, no provider sends.
+
+[functions.campaign-reconcile]
+verify_jwt = false
+# Dedicated scheduler secret; reads LinkedIn for replies and acceptances, sends nothing.

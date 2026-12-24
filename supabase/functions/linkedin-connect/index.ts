@@ -7,8 +7,13 @@ Deno.serve(async (req) => {
   try {
     const params = new URL(req.url).searchParams;
     const id = params.get('request'),
-      providerId = params.get('account_id');
-    if (!id || !providerId || params.has('error_type'))
+      // An account linked earlier comes back as "already exists" with its id.
+      existing =
+        params.get('error_type') === 'api/already_exists'
+          ? params.get('error_detail')?.match(/acc_[a-z0-9]+/i)?.[0]
+          : undefined,
+      providerId = params.get('account_id') || existing;
+    if (!id || !providerId || (params.has('error_type') && !existing))
       return new Response('Connection failed. Generate a new connection link.', { status: 400 });
     const db = createClient(
       Deno.env.get('SUPABASE_URL')!,
@@ -30,54 +35,27 @@ Deno.serve(async (req) => {
       return new Response('LinkedIn account is not connected. Retry authentication.', {
         status: 409,
       });
-    const { data: workspace, error: wError } = await db
-      .from('campaign_workspaces')
-      .select('*')
-      .eq('id', request.workspace_id)
-      .single();
-    if (wError) throw wError;
-    const existing = workspace.data.senders.find(
-      (s: { providerId?: string }) => s.providerId === account.id,
-    );
-    const redirect = () =>
-      new Response(null, {
-        status: 303,
-        headers: {
-          Location: `${Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai'}/#senders`,
-          'Cache-Control': 'no-store',
-          'Referrer-Policy': 'no-referrer',
-        },
-      });
-    if (existing) return redirect();
-    const name = account.name || 'LinkedIn sender';
-    workspace.data.senders.push({
-      id: crypto.randomUUID(),
-      clientId: request.client_id,
-      name,
-      initials: name
-        .split(' ')
-        .map((s: string) => s[0])
-        .slice(0, 2)
-        .join(''),
-      status: 'Connected',
-      providerId: account.id,
-      accountType: 'LinkedIn',
-      timezone: 'Europe/Paris',
-      limits: { invite: 10, visit: 30, message: 25, inmail: 7, company: 15, react: 10 },
+    const { error: attachError } = await db.rpc('campaign_engine_attach_sender', {
+      p_workspace: request.workspace_id,
+      p_account: account.id,
+      p_name: account.name || '',
+      p_client: request.client_id,
     });
-    const { data: updated, error: uError } = await db
-      .from('campaign_workspaces')
-      .update({
-        data: workspace.data,
-        revision: workspace.revision + 1,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', workspace.id)
-      .eq('revision', workspace.revision)
-      .select('id');
-    if (uError || !updated?.length)
-      throw new Error('Workspace changed. Reconnect the account to retry.');
-    return redirect();
+    if (attachError)
+      return new Response(
+        /another workspace/.test(attachError.message)
+          ? 'This LinkedIn account is already connected to another Campaign workspace.'
+          : 'LinkedIn connected, but it could not be added to your workspace. Please try again.',
+        { status: 409 },
+      );
+    return new Response(null, {
+      status: 303,
+      headers: {
+        Location: `${Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai'}/#senders`,
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+      },
+    });
   } catch {
     return new Response(
       'Connection could not be completed. Generate a new connection link and retry.',

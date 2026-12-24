@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-18
+Last updated: 2026-12-24
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -11,6 +11,18 @@ Last updated: 2026-12-18
 - ✅ Scheduler: pg_cron jobs campaign-planner (SQL) and campaign-worker (HTTP), every minute.
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
+
+## Client workspaces and M4 detection (2026-12-24) ✅ built and tested, install status below
+- ✅ One workspace per client; one LinkedIn account belongs to exactly one workspace.
+- ✅ "Connect LinkedIn account" links the account to that workspace (screen + engine).
+- ✅ Start / Pause / Resume / Archive in the app act on the sending engine. Unsupported steps
+  (InMail, reactions, company invites, A/B, scheduled start) are refused, never approximated.
+- ✅ "Stop all sending" in Settings really stops that workspace. New workspaces start stopped.
+- ✅ Replies and acceptances: `campaign-reconcile` polls; follow-ups re-check the chat first.
+- ✅ Inbox shows replies found on LinkedIn; answering happens in LinkedIn.
+- Likely cause of the refused invitations on 2026-12-17: another campaign (notes signed BD32)
+  sends 23–37 invitations a day from Olivier's own account.
+- ❌ Overview, Contacts and Reports still read the browser draft.
 
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
 - ✅ `campaign_engine_report()` installed on the Radar database and checked on live data.
@@ -57,8 +69,8 @@ Last updated: 2026-12-18
 
 ## Open ❌
 - ❌ Move the engine from Radar to its own Supabase project later.
-- ❌ Browser screens for per-contact text/preview; Start button still gated.
-- ❌ M4: webhooks, automatic reconcile, reply and acceptance detection, inbox.
+- ❌ Browser screens for per-contact text/preview.
+- ❌ M4 rest: webhooks, automatic resolution of ambiguous sends, replying from the app.
 - ❌ M5: running-campaign source integration/write-back.
 - ❌ M6: production deployment via workflow, login/membership and health verification.
 - ❌ M7: Overview dashboard in the app (issue #9).
