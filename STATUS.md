@@ -43,13 +43,14 @@ Last updated: 2026-12-24
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
 ## Radar campaigns out of Botdog (2026-12-24, Olivier: "1" and "all campaigns resumed today")
-- Drafts on the engine: "Radar Prospects — invitation + 3 messages" (add2f055) and
-  "Radar Bridges — invitation only" (cf3f022a). Texts copied word for word from Botdog 26.
-- Migration 202612250002_campaign_radar_feed.sql: invitation-only start, lookups paced by the
-  daily limits, no message to people already connected, Radar feed every 10 minutes, best grade first.
-- A campaign scheduled for later (AgentDisco 04) no longer uses up the lookup stock before it starts.
-- Order: install migration; unschedule radar-botdog-push; pause "Profile Visit" and "Send Invitation"
-  in Botdog 26 and 28 (messages stay on); start Bridges; Prospects after 5 invitations went through.
+- ✅ PR #21 merged and its migration 202612250002 installed. Sending on; 12 invitations a day.
+- ✅ Cron job radar-botdog-push switched off (kept, inactive). Botdog 26 and 28: PROFILE_VISIT and
+  SEND_INVITATION paused through its API (`POST /v1/campaigns/{id}/pause-activities`); messages stay on.
+- ✅ Running: Pilot 01 (5 invitations waiting) and Radar Bridges (cf3f022a). First sends: Friday
+  2026-12-25, 8:30 AM New York. AgentDisco 04 starts 2027-01-04, 9 AM.
+- ❌ Radar Prospects (add2f055) is still a draft: start it after 5 Bridges invitations went through, and
+  first remove anyone Botdog invited since 2026-12-24.
+- If LinkedIn refuses: pause both in Campaign, then resume the Botdog activities and the cron job.
 - LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
   120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
@@ -112,9 +113,7 @@ Last updated: 2026-12-24
 
 ## Campaigns on the engine (2026-12-17, end of day)
 - AgentDisco 01 / 02 / 03: completed; 38 messages sent, 0 send errors, 1 lookup failed.
-- Pilot 01 (Radar ICP, 5 prospects): paused; 0 invitations sent (refused, rate limited);
-  ❌ one diagnostic attempt still to run; its 5 names are off the allow-list.
-- ❌ Close-out pending: sending still on, message limit 40 (back to 20), pilot mode off.
+- Pilot 01 (Radar ICP, 5 prospects): resumed 2026-12-24; 0 invitations sent on 12-17 (refused, rate limited).
 
 ## Open ❌
 - ❌ Move the engine from Radar to its own Supabase project later.
