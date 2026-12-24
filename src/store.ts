@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
+import type { EngineLive } from './live';
+import type { FollowUp, People, Results } from './results';
 import { linkedInEnabled, noAccess } from './signin';
-import type { EngineActivity, EngineLive } from './live';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -96,32 +97,33 @@ export async function engineLive(): Promise<EngineLive | null> {
   return data as EngineLive;
 }
 
-export type Reply = {
-  id: string;
-  at: string;
-  text: string;
-  name: string;
-  company: string;
-  profile: string;
-  campaign: string;
-};
-/** Replies found on LinkedIn for the signed-in workspace, newest first. */
-export async function engineInbox(): Promise<Reply[] | null> {
+async function read<T>(name: string, args?: Record<string, unknown>): Promise<T | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.rpc('campaign_engine_inbox');
+  const { data, error } = await supabase.rpc(name, args);
   if (error) throw error;
-  return data as Reply[];
+  return data as T;
+}
+/** Results of every campaign, including the earlier ones sent with Botdog. */
+export const results = () => read<Results>('campaign_results');
+/** People who replied: names and links only, never what they wrote. */
+export const followUps = () => read<FollowUp[]>('campaign_followups');
+export const campaignPeople = (id: string, state: string, search: string, offset: number) =>
+  read<People>('campaign_people', {
+    p_campaign: id,
+    p_state: state,
+    p_search: search,
+    p_offset: offset,
+  });
+export async function markFollowUps(items: FollowUp[], done: boolean) {
+  for (const source of ['campaign', 'botdog']) {
+    const ids = items.filter((x) => x.source === source).map((x) => x.id);
+    if (ids.length)
+      await read('campaign_followup_done', { p_source: source, p_ids: ids, p_done: done });
+  }
 }
 /** Whose workspace this is. */
 export async function workspaceName(): Promise<string> {
   if (!supabase) return 'Local drafts';
   const { data } = await supabase.rpc('campaign_me');
   return data?.workspace || 'Workspace';
-}
-/** Everything sent, accepted and answered in the last days, for reporting. */
-export async function engineActivity(): Promise<EngineActivity | null> {
-  if (!supabase) return null;
-  const { data, error } = await supabase.rpc('campaign_engine_activity', { p_days: 90 });
-  if (error) throw error;
-  return data as EngineActivity;
 }

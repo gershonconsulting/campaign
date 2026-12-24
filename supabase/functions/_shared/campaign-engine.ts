@@ -8,6 +8,7 @@ import {
   UnipileError,
 } from './unipile-v2.ts';
 import { firstReply, reconcile } from './reconcile.ts';
+import { syncHistory } from './history.ts';
 
 type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 type Claimed = {
@@ -22,7 +23,7 @@ type Claimed = {
 const RESERVED = { reserved: true };
 
 /** Scheduler-only endpoints. A separate secret is not a user's Supabase token. */
-export function engineHandler(task: 'planner' | 'worker' | 'reconcile') {
+export function engineHandler(task: 'planner' | 'worker' | 'reconcile' | 'history') {
   return async (req: Request): Promise<Response> => {
     if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const supplied = req.headers.get('x-campaign-cron-secret') || '';
@@ -50,6 +51,7 @@ export function engineHandler(task: 'planner' | 'worker' | 'reconcile') {
     }
     try {
       if (task === 'reconcile') return Response.json(await reconcile(rpc));
+      if (task === 'history') return Response.json(await syncHistory(rpc));
       // Kill switch: the database setting (default off), which the claim itself
       // also enforces. CAMPAIGN_SENDING_ENABLED=false is an extra emergency brake.
       const config = await rpc('campaign_engine_config');
@@ -137,7 +139,6 @@ export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
           p_contact: send.contact_id,
           p_chat: send.chat_id,
           p_message: reply.id,
-          p_text: reply.text || '',
           p_at: reply.timestamp,
         });
         return 'replied';
