@@ -36,7 +36,10 @@ Last updated: 2026-12-24
   listed LinkedIn email. Email link stays as a fallback. tests/signin.test.ts.
 - LinkedIn app "Campaign" (client ID 86rq4puagghimm) created by Olivier.
   Return address: https://pkzeeqehwmtnqxdpdesl.supabase.co/auth/v1/callback
-- ❌ Install migration 202612240004, list olivier@attia.com, switch the provider on, deploy.
+- ✅ Live 2026-12-24 (PR #23): migration installed, olivier@attia.com listed as owner, provider on,
+  site deployed; the button reaches LinkedIn's sign-in page.
+- ❌ First complete sign-in by Olivier not yet seen (`campaign_login_access.claimed_at` is empty until then).
+- New person: add one `campaign_login_access` row with their LinkedIn email and workspace.
 - This is separate from the Unipile connection, which stays the sending route.
 
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
