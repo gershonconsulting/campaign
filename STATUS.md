@@ -39,8 +39,21 @@ Last updated: 2026-12-24
   sends 23–37 invitations a day from Olivier's own account.
 - ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
 - ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
-- ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
+- ❌ Contacts shows only prospects added in the app.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
+
+## Radar campaigns out of Botdog (2026-12-24, Olivier: "1" and "all campaigns resumed today")
+- Drafts on the engine: "Radar Prospects — invitation + 3 messages" (add2f055) and
+  "Radar Bridges — invitation only" (cf3f022a). Texts copied word for word from Botdog 26.
+- Migration 202612250002_campaign_radar_feed.sql: invitation-only start, lookups paced by the
+  daily limits, no message to people already connected, Radar feed every 10 minutes, best grade first.
+- A campaign scheduled for later (AgentDisco 04) no longer uses up the lookup stock before it starts.
+- Order: install migration; unschedule radar-botdog-push; pause "Profile Visit" and "Send Invitation"
+  in Botdog 26 and 28 (messages stay on); start Bridges; Prospects after 5 invitations went through.
+- LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
+  120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
+- Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
+- Pending invitations are not withdrawn automatically (Botdog did after 30 days).
 
 ## Connect LinkedIn step (2026-12-24, Olivier's option 97)
 - ✅ A connected account shows "Connected" and no connect button; a lost session shows "Reconnect",
