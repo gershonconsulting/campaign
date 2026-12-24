@@ -26,6 +26,7 @@ Last updated: 2026-12-24
 - ✅ Overview and Reports show the engine's real history (`campaign_engine_activity`).
 - ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
 - ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
+- ❌ Charts date a reply by when it was found, not when it was written.
 - ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
