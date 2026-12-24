@@ -1,0 +1,177 @@
+/** Results of every campaign, whichever tool ran it. Shapes match
+ * campaign_results(), campaign_followups() and campaign_people(). */
+export type ResultCampaign = {
+  id: string;
+  source: 'campaign' | 'botdog';
+  name: string;
+  status: 'draft' | 'running' | 'paused' | 'completed' | 'archived';
+  app_campaign_id: string | null;
+  started_at: string | null;
+  sender: string | null;
+  contacts: number;
+  in_progress: number;
+  failed: number;
+  skipped: number;
+  visits: number;
+  invites: number;
+  accepted: number;
+  messages: number;
+  replies: number;
+  last_at: string | null;
+  synced_at: string | null;
+  todo: number;
+};
+export type Daily = { c: string; d: string; i: number; a: number; m: number; r: number };
+export type Results = { generated_at: string; campaigns: ResultCampaign[]; daily: Daily[] };
+export type FollowUp = {
+  id: string;
+  source: 'campaign' | 'botdog';
+  name: string;
+  company: string;
+  title: string;
+  slug: string;
+  thread: string | null;
+  campaign_id: string;
+  campaign: string;
+  at: string;
+  done: boolean;
+};
+export type PersonRow = {
+  id: string;
+  name: string;
+  company: string;
+  title: string;
+  state: string;
+  slug: string;
+  thread: string | null;
+  invite_sent_at: string | null;
+  connected_at: string | null;
+  last_message_at: string | null;
+  last_error: string | null;
+};
+export type People = {
+  total: number;
+  steps: { type: string; delay_days: number; text: string }[];
+  rows: PersonRow[];
+};
+
+/** A reply is "to follow up" for 30 days; after that it is an older reply. */
+export const FOLLOW_UP_DAYS = 30;
+export function followUpStatus(p: FollowUp, now = new Date()): 'todo' | 'older' | 'done' {
+  if (p.done) return 'done';
+  return +now - Date.parse(p.at) <= FOLLOW_UP_DAYS * 86400000 ? 'todo' : 'older';
+}
+
+/** Opens the conversation on LinkedIn: the exact thread when known, otherwise
+ * the conversation with that person. */
+export function conversationUrl(thread: string | null, slug: string): string {
+  const id = /^CLASSIC_(2-[A-Za-z0-9+/_=-]+)$/.exec(thread || '')?.[1];
+  return id
+    ? `https://www.linkedin.com/messaging/thread/${id}/`
+    : `https://www.linkedin.com/messaging/compose/?recipient=${encodeURIComponent(slug)}`;
+}
+export const profileUrl = (slug: string) =>
+  `https://www.linkedin.com/in/${encodeURIComponent(slug)}/`;
+
+/** "44.8%", or "–" when there is nothing to divide by. */
+export const rate = (part: number, whole: number) =>
+  whole ? `${Math.round((part / whole) * 1000) / 10}%` : '–';
+
+export type Totals = { i: number; a: number; m: number; r: number };
+const iso = (d: Date) => d.toLocaleDateString('en-CA');
+export const daysAgo = (days: number, now = new Date()) => {
+  const d = new Date(now);
+  d.setDate(d.getDate() - days + 1);
+  return iso(d);
+};
+/** Totals between two dates (inclusive), optionally for one campaign. */
+export function sum(daily: Daily[], from = '', to = '9999', campaign = ''): Totals {
+  const t = { i: 0, a: 0, m: 0, r: 0 };
+  for (const x of daily)
+    if (x.d >= from && x.d <= to && (!campaign || x.c === campaign))
+      ((t.i += x.i), (t.a += x.a), (t.m += x.m), (t.r += x.r));
+  return t;
+}
+
+export type Bucket = Totals & { key: string; label: string };
+/** One bar group per day up to a month, per week up to six months, then per month. */
+export function buckets(daily: Daily[], from: string, to: string, campaign = ''): Bucket[] {
+  const at = (s: string) => new Date(`${s}T12:00:00`);
+  const span = Math.round((+at(to) - +at(from)) / 86400000) + 1;
+  const unit = span <= 31 ? 'day' : span <= 185 ? 'week' : 'month';
+  const keyOf = (s: string) => {
+    if (unit === 'day') return s;
+    if (unit === 'month') return `${s.slice(0, 7)}-01`;
+    const d = at(s);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    return iso(d);
+  };
+  const out = new Map<string, Bucket>();
+  for (const d = at(from); iso(d) <= to; d.setDate(d.getDate() + 1)) {
+    const key = keyOf(iso(d));
+    if (!out.has(key))
+      out.set(key, {
+        key,
+        label: at(key).toLocaleDateString(
+          'en-US',
+          unit === 'month'
+            ? { month: 'short', year: '2-digit' }
+            : { month: 'short', day: 'numeric' },
+        ),
+        i: 0,
+        a: 0,
+        m: 0,
+        r: 0,
+      });
+  }
+  for (const x of daily) {
+    if (x.d < from || x.d > to || (campaign && x.c !== campaign)) continue;
+    const b = out.get(keyOf(x.d))!;
+    ((b.i += x.i), (b.a += x.a), (b.m += x.m), (b.r += x.r));
+  }
+  return [...out.values()];
+}
+
+/** One plain sentence: how this campaign compares with all campaigns together. */
+export function verdict(c: ResultCampaign, all: ResultCampaign[]): string {
+  if (!c.invites && !c.messages) return 'Nothing has been sent in this campaign yet.';
+  const t = all.reduce(
+    (s, x) => ({
+      i: s.i + x.invites,
+      a: s.a + x.accepted,
+      m: s.m + x.messages,
+      r: s.r + x.replies,
+    }),
+    { i: 0, a: 0, m: 0, r: 0 },
+  );
+  const parts: string[] = [];
+  if (c.invites)
+    parts.push(
+      `${rate(c.accepted, c.invites)} of invitations accepted (your average is ${rate(t.a, t.i)})`,
+    );
+  if (c.messages)
+    parts.push(
+      `${rate(c.replies, c.messages)} replies per message (your average is ${rate(t.r, t.m)})`,
+    );
+  const small = Math.max(c.invites, c.messages) < 20 ? ' Too few sends to judge yet.' : '';
+  return `${parts.join(', ')}.${small}`;
+}
+
+export const STATUS_LABEL: Record<string, string> = {
+  draft: 'Draft',
+  running: 'Running',
+  paused: 'Paused',
+  completed: 'Completed',
+  archived: 'Archived',
+};
+export const STATE_LABEL: Record<string, string> = {
+  queued: 'Waiting',
+  looked_up: 'Ready to contact',
+  invite_sent: 'Invited',
+  connected: 'Connected',
+  messaging: 'In conversation sequence',
+  finished: 'Sequence finished, no reply',
+  replied: 'Replied',
+  failed: 'Failed',
+  invite_expired: 'Invitation not accepted',
+};

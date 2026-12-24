@@ -12,7 +12,6 @@ type Message = {
   id: string;
   is_sender: boolean;
   timestamp: string;
-  text?: string;
   is_event?: boolean;
 };
 
@@ -27,7 +26,7 @@ export function firstReply(messages: Message[], since: string): Message | undefi
 
 /**
  * Finds replies and accepted invitations for one LinkedIn account. Read-only on
- * LinkedIn. Every call takes a token from the shared limiter; when the window is
+ * LinkedIn; message texts are never passed on or stored. Every call takes a token from the shared limiter; when the window is
  * full the run simply stops and the next one carries on.
  */
 export async function reconcile(rpc: Rpc) {
@@ -72,7 +71,6 @@ export async function reconcile(rpc: Rpc) {
           p_contact: c.id,
           p_chat: c.chat_id,
           p_message: reply.id,
-          p_text: reply.text || '',
           p_at: reply.timestamp,
         });
         replies++;
