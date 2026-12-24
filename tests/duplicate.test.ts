@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { appVariables, delay, draftFrom, editableSteps } from '../src/duplicate.ts';
 import { validateCampaign } from '../src/model.ts';
@@ -155,4 +157,44 @@ test('a copy of a started campaign is a clean draft', () => {
   );
   assert.notEqual(copy.id, started.id);
   assert.notEqual(copy.steps[0].id, started.steps[0].id);
+});
+
+test('a duplicated draft is really saved', { timeout: 120_000 }, async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const db: any = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+  `);
+  const run = async (m: string) =>
+    db.exec(await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'));
+  await run('202611230001_campaign_workspace');
+  const w = randomUUID(),
+    u = randomUUID(),
+    data = workspace();
+  await db.query('insert into auth.users values($1)', [u]);
+  await db.query('insert into public.campaign_workspaces(id,name,data) values($1,$2,$3)', [
+    w,
+    'W',
+    JSON.stringify(data),
+  ]);
+  await db.query(
+    `insert into public.campaign_members(user_id,workspace_id,role) values($1,$2,'owner')`,
+    [u, w],
+  );
+  await db.query(`select set_config('test.uid',$1,false)`, [u]);
+  const revision = (await db.query('select revision r from public.campaign_workspaces')).rows[0].r;
+  const copy = draftFrom(data, 'Copy', []);
+  const save = () =>
+    db.query('select public.campaign_save($1,$2) v', [
+      JSON.stringify({ ...data, campaigns: [copy] }),
+      revision,
+    ]);
+  await assert.rejects(save(), /ambiguous/);
+  await run('202612250002_campaign_save_fix');
+  await save();
+  const saved = (await db.query('select data from public.campaign_workspaces')).rows[0].data;
+  assert.equal(saved.campaigns[0].name, 'Copy');
 });
