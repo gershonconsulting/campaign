@@ -30,6 +30,15 @@ Last updated: 2026-12-24
 - ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
+## Sign in with LinkedIn (2026-12-24)
+- ✅ Built: LinkedIn button (appears by itself once the provider is on in Supabase Auth);
+  `campaign_login_access` + `campaign_claim_access()` open a workspace from a verified,
+  listed LinkedIn email. Email link stays as a fallback. tests/signin.test.ts.
+- LinkedIn app "Campaign" (client ID 86rq4puagghimm) created by Olivier.
+  Return address: https://pkzeeqehwmtnqxdpdesl.supabase.co/auth/v1/callback
+- ❌ Install migration 202612240004, list olivier@attia.com, switch the provider on, deploy.
+- This is separate from the Unipile connection, which stays the sending route.
+
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
 - ✅ `campaign_engine_report()` installed on the Radar database and checked on live data.
 - ✅ Endpoint `campaign-daily-report` deployed; preview mode (`send:false`) returns 200.
