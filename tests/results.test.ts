@@ -10,7 +10,12 @@ import {
   verdict,
   type ResultCampaign,
 } from '../src/results.ts';
-import { BotdogError, profileSlug, syncHistory } from '../supabase/functions/_shared/history.ts';
+import {
+  BotdogError,
+  profileSlug,
+  slices,
+  syncHistory,
+} from '../supabase/functions/_shared/history.ts';
 
 test('a follow-up link opens the exact thread, or the conversation with that person', () => {
   assert.equal(
@@ -24,6 +29,15 @@ test('a follow-up link opens the exact thread, or the conversation with that per
   assert.ok(conversationUrl('CLASSIC_2-x/../../evil?', 'fake').includes('compose/?recipient=fake'));
   assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
   assert.equal(profileSlug('https://example.com/'), '');
+});
+
+test('long campaigns are read in slices of less than 90 days, without gaps', () => {
+  const s = slices('2025-10-27', '2026-12-24');
+  assert.equal(s[0][0], '2025-10-27');
+  assert.equal(s.at(-1)![1], '2026-12-24');
+  for (let i = 1; i < s.length; i++)
+    assert.equal(Date.parse(s[i][0]) - Date.parse(s[i - 1][1]), 86400000);
+  assert.deepEqual(slices('2026-12-24', '2026-12-24'), [['2026-12-24', '2026-12-24']]);
 });
 
 test('periods, bars and rates', () => {

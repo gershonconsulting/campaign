@@ -37,6 +37,15 @@ export function profileSlug(url: string): string {
   }
 }
 
+/** Botdog answers at most 90 days at a time. */
+export function slices(from: string, to: string, days = 85): [string, string][] {
+  const out: [string, string][] = [];
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  for (let t = Date.parse(from); t <= Date.parse(to); t += days * 86400000)
+    out.push([iso(t), iso(Math.min(t + (days - 1) * 86400000, Date.parse(to)))]);
+  return out;
+}
+
 export async function syncHistory(rpc: Rpc, get: Get = botdogGet, today = new Date()) {
   const until = today.toISOString().slice(0, 10);
   let updated = 0,
@@ -46,6 +55,7 @@ export async function syncHistory(rpc: Rpc, get: Get = botdogGet, today = new Da
     try {
       const list = (await get('campaigns', key)) as any[];
       const due = (await rpc('campaign_history_list', {
+        p_limit: 5, // Botdog allows 30 analytics requests a minute
         p_workspace: workspace,
         p_campaigns: list.map((c) => ({
           id: c.id,
@@ -56,33 +66,43 @@ export async function syncHistory(rpc: Rpc, get: Get = botdogGet, today = new Da
       })) as { id: string; from: string }[];
       waiting += due.length;
       for (const c of due) {
-        const { statistics: s } = await get(`campaigns/${c.id}/statistics`, key);
-        const daily = await get(
-          `analytics/daily?campaignId=${c.id}&startDate=${c.from}&endDate=${until}`,
-          key,
-        );
-        await rpc('campaign_history_save', {
-          p_workspace: workspace,
-          p_campaign: c.id,
-          p_stats: {
-            contacts: s.totalLeadCount,
-            in_progress: s.totalLeadsInProgress,
-            skipped: s.totalLeadsSkipped,
-            invites: s.invitationsSent,
-            accepted: s.invitationsAccepted,
-            messages: s.messagesSent,
-            replies: s.messagesReplied,
-            visits: s.profileVisits,
-          },
-          p_daily: daily.data.map((d: any) => ({
-            date: d.date,
-            invites: d.invitationsSent,
-            accepted: d.invitationsAccepted,
-            messages: d.messagesSent,
-            replies: d.messagesReplied,
-          })),
-        });
-        updated++;
+        try {
+          const { statistics: s } = await get(`campaigns/${c.id}/statistics`, key);
+          const days: any[] = [];
+          for (const [from, to] of slices(c.from, until))
+            days.push(
+              ...(
+                await get(`analytics/daily?campaignId=${c.id}&startDate=${from}&endDate=${to}`, key)
+              ).data,
+            );
+          await rpc('campaign_history_save', {
+            p_workspace: workspace,
+            p_campaign: c.id,
+            p_stats: {
+              contacts: s.totalLeadCount,
+              in_progress: s.totalLeadsInProgress,
+              skipped: s.totalLeadsSkipped,
+              invites: s.invitationsSent,
+              accepted: s.invitationsAccepted,
+              messages: s.messagesSent,
+              replies: s.messagesReplied,
+              visits: s.profileVisits,
+            },
+            p_daily: days.map((d: any) => ({
+              date: d.date,
+              invites: d.invitationsSent,
+              accepted: d.invitationsAccepted,
+              messages: d.messagesSent,
+              replies: d.messagesReplied,
+            })),
+          });
+          updated++;
+        } catch (error) {
+          // One campaign that fails must not hide the others; a full window stops them all.
+          if (!(error instanceof BotdogError)) throw error;
+          console.error('Campaign history provider error', error.status);
+          if (error.status === 429) break;
+        }
       }
       let cursor = '';
       for (let page = 0; page < 20; page++) {
