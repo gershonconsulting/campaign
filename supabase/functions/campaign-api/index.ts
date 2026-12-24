@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { createAuthLink } from '../_shared/unipile-v2.ts';
+import { createAuthLink, getAccount, isConnected, UnipileError } from '../_shared/unipile-v2.ts';
 import { compileCampaign, LaunchError } from '../_shared/launch.ts';
 const origin = Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai';
 const cors = {
@@ -47,6 +47,20 @@ Deno.serve(async (req) => {
     if (wError) throw wError;
     if (action === 'connect-sender') {
       const clientId = workspace.data.clients[0]?.id || 'main';
+      // Already connected: no sign-in page. Session lost: sign the same account in again.
+      const known = (workspace.data.senders || []).find(
+        (s: { providerId?: string }) => s.providerId,
+      )?.providerId;
+      let reconnect: string | undefined;
+      if (known) {
+        try {
+          if (isConnected(await getAccount(known))) return json({ connected: true });
+          reconnect = known;
+        } catch (e) {
+          // Removed at the provider: start over with a new connection.
+          if (!(e instanceof UnipileError && e.status === 404)) throw e;
+        }
+      }
       const { data: request, error } = await db
         .from('campaign_connect_requests')
         .insert({ workspace_id: workspace.id, client_id: clientId })
@@ -56,6 +70,7 @@ Deno.serve(async (req) => {
       const url = await createAuthLink(
         request.expires_at,
         `${Deno.env.get('SUPABASE_URL')}/functions/v1/linkedin-connect?request=${request.id}`,
+        reconnect,
       );
       return json({ url });
     }

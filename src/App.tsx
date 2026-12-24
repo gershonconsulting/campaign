@@ -59,7 +59,8 @@ import {
 } from './store';
 import { signInError } from './signin';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
-import { LiveSenders } from './LiveEngine';
+import { LiveSenders, useEngineLive } from './LiveEngine';
+import { connectStep } from './live';
 import {
   CampaignResults,
   CampaignResultsList,
@@ -1706,12 +1707,26 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
 }
 function Senders({ data, change, notify }: Props) {
   const [editing, setEditing] = useState<Sender | null>(null),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    { live, error, reload } = useEngineLive();
+  // Unknown while loading: show nothing rather than a step that may not be needed.
+  const step =
+    live === undefined
+      ? 'connected'
+      : live
+        ? connectStep(live.senders)
+        : data.senders.some((s) => s.providerId)
+          ? 'connected'
+          : 'connect';
   async function connect() {
     setBusy(true);
     try {
       const result = await providerAction('connect-sender', {});
       if (result.url) location.assign(result.url);
+      else if (result.connected) {
+        notify('Your LinkedIn account is already connected.');
+        reload();
+      }
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -1724,12 +1739,20 @@ function Senders({ data, change, notify }: Props) {
         title="LinkedIn accounts"
         description="Manage your senders, working hours, and daily sending limits."
       >
-        <Button primary onClick={connect} disabled={busy}>
-          <Plus size={16} />
-          {busy ? 'Connecting…' : 'Connect LinkedIn account'}
-        </Button>
+        {step !== 'connected' && (
+          <Button primary onClick={connect} disabled={busy}>
+            {step === 'reconnect' ? <RefreshCw size={16} /> : <Plus size={16} />}
+            {busy
+              ? 'Connecting…'
+              : step === 'reconnect'
+                ? 'Reconnect LinkedIn account'
+                : 'Connect LinkedIn account'}
+          </Button>
+        )}
       </Heading>
       <LiveSenders
+        live={live}
+        error={error}
         stopped={data.settings.killSwitch}
         onAdjust={(live) => {
           const own = data.senders.find((s) => s.id === live.id);
