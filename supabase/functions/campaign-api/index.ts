@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { createAuthLink } from '../_shared/unipile-v2.ts';
+import { compileCampaign, LaunchError } from '../_shared/launch.ts';
 const origin = Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai';
 const cors = {
   'Access-Control-Allow-Origin': origin,
@@ -45,11 +46,10 @@ Deno.serve(async (req) => {
       .single();
     if (wError) throw wError;
     if (action === 'connect-sender') {
-      if (!workspace.data.clients.some((c: { id: string }) => c.id === payload.clientId))
-        return json({ error: 'Unknown client' }, 400);
+      const clientId = workspace.data.clients[0]?.id || 'main';
       const { data: request, error } = await db
         .from('campaign_connect_requests')
-        .insert({ workspace_id: workspace.id, client_id: payload.clientId })
+        .insert({ workspace_id: workspace.id, client_id: clientId })
         .select()
         .single();
       if (error) throw error;
@@ -84,27 +84,41 @@ Deno.serve(async (req) => {
         throw new Error('Radar must return an array of at most 5,000 prospects.');
       return json({ prospects });
     }
-    // The planner is implemented and tested, but the execution worker and event
-    // reconciler are deliberately gated until provider acceptance tests pass.
-    if (action === 'start-campaign')
-      return json(
-        {
-          error:
-            'Live campaign execution is not commissioned yet. Complete provider webhook mapping and the test-sender acceptance checks before starting.',
-        },
-        503,
-      );
+    if (action === 'start-campaign') {
+      const c = compileCampaign(workspace.data, String(payload?.campaignId || ''));
+      const { data, error } = await db.rpc('campaign_engine_launch', {
+        p_workspace: workspace.id,
+        p_app_campaign: payload.campaignId,
+        p_account: c.account,
+        p_name: c.name,
+        p_steps: c.steps,
+        p_contacts: c.contacts,
+        p_settings: c.settings,
+        p_schedule: c.schedule,
+      });
+      if (error) throw new LaunchError(error.message);
+      return json({ started: true, ...data });
+    }
+    if (action === 'set-campaign') {
+      const { error } = await db.rpc('campaign_engine_set_campaign', {
+        p_workspace: workspace.id,
+        p_app_campaign: String(payload?.campaignId || ''),
+        p_status: String(payload?.status || ''),
+      });
+      if (error) throw new LaunchError(error.message);
+      return json({ ok: true });
+    }
     if (action === 'reply')
       return json(
         {
-          error:
-            'Live inbox delivery is not commissioned yet. Reply in LinkedIn until provider synchronization has passed acceptance checks.',
+          error: 'Reply in LinkedIn: sending replies from here is not available yet.',
         },
         503,
       );
     return json({ error: 'Unknown action' }, 400);
   } catch (error) {
+    if (error instanceof LaunchError) return json({ error: error.message }, 400);
     console.error('Campaign API request failed', error instanceof Error ? error.name : 'Error');
-    return json({ error: error instanceof Error ? error.message : 'Request failed' }, 500);
+    return json({ error: 'The request could not be completed. Try again in a minute.' }, 500);
   }
 });

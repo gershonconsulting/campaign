@@ -59,25 +59,6 @@ export const providerAction = (action: string, payload: unknown) =>
 export const listAction = (action: string, payload: unknown) =>
   invokeAction('campaign-lists', action, payload);
 
-/** Read-only connection health. This does not create or assign a workspace sender. */
-export type LinkedInStatus = {
-  connected: boolean;
-  account?: string;
-  checkedAt?: string;
-  status?: number;
-};
-export async function linkedinStatus(): Promise<LinkedInStatus | null> {
-  const url = env.VITE_LINKEDIN_STATUS_URL,
-    key = env.VITE_LINKEDIN_STATUS_KEY;
-  if (!url || !key) return null;
-  try {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${key}`, apikey: key } });
-    return (await r.json()) as LinkedInStatus;
-  } catch {
-    return { connected: false };
-  }
-}
-
 /** Real campaigns and senders from the sending engine. Signed-in members only;
  * local drafts have no engine, so this resolves to null there. */
 export async function engineLive(): Promise<EngineLive | null> {
@@ -85,4 +66,27 @@ export async function engineLive(): Promise<EngineLive | null> {
   const { data, error } = await supabase.rpc('campaign_engine_live');
   if (error) throw error;
   return data as EngineLive;
+}
+
+export type Reply = {
+  id: string;
+  at: string;
+  text: string;
+  name: string;
+  company: string;
+  profile: string;
+  campaign: string;
+};
+/** Replies found on LinkedIn for the signed-in workspace, newest first. */
+export async function engineInbox(): Promise<Reply[] | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('campaign_engine_inbox');
+  if (error) throw error;
+  return data as Reply[];
+}
+/** Whose workspace this is. */
+export async function workspaceName(): Promise<string> {
+  if (!supabase) return 'Local drafts';
+  const { data } = await supabase.rpc('campaign_me');
+  return data?.workspace || 'Workspace';
 }

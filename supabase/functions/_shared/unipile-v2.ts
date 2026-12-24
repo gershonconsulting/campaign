@@ -250,3 +250,14 @@ export const listChats = (account: string, cursor?: string) =>
     account,
     `inboxes/${INBOX}/chats?limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
   );
+
+/** Latest messages of one conversation, newest first. */
+export const listMessages = (account: string, chatId: string, limit = 20) =>
+  call<{ data: unknown[] }>(account, `chats/${encodeURIComponent(chatId)}/messages?limit=${limit}`);
+
+/** Newest 1st-degree connections first. */
+export const listRelations = (account: string, limit = 100) =>
+  call<{ data: { id: string; user?: { id: string }; created_at?: string }[] }>(
+    account,
+    `users/me/relations?limit=${limit}`,
+  );

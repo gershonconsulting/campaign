@@ -38,6 +38,10 @@ Deno.test(
           },
         },
       ],
+      campaign_members: [
+        { user_id: 'user', radar_owner: null },
+        { user_id: 'mapped', radar_owner: 'other-key' },
+      ],
       users: [
         { email: 'owner@example.test', owner_key: 'own-key' },
         { email: 'other@example.test', owner_key: 'other-key' },
@@ -162,6 +166,11 @@ Deno.test(
       verified = true;
       email = 'unmapped@example.test';
       await rejects(() => readList(db, 'user', 'workspace', 'campaign', 'radar', {}), /linked/);
+      // Signed in with an address Radar does not know, linked by an administrator.
+      const linked = await readList(db, 'mapped', 'workspace', 'campaign', 'radar', {});
+      assert(linked.rows.length > 0);
+      assert(linked.rows.every((row) => (row as any).firstName !== 'Own'));
+      await rejects(() => readList(db, 'stranger', 'workspace', 'campaign', 'radar', {}), /access/);
       email = 'owner@example.test';
       const search = 'https://www.linkedin.com/sales/search/people?query=owner';
       const sales = await readList(
