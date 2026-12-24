@@ -56,7 +56,7 @@ import {
 } from './model';
 import { loadData, saveData, isLocal, supabase, providerAction, workspaceName } from './store';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
-import { LiveCampaigns, LiveInbox, LiveSenders } from './LiveEngine';
+import { LiveCampaigns, LiveInbox, LiveSenders, useReporting } from './LiveEngine';
 import Sequence from './Sequence';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
@@ -715,8 +715,12 @@ function Funnel({
     </div>
   );
 }
-function Overview({ data, navigate, onCreate }: Props & { onCreate: () => void }) {
+function Overview({ data: draft, navigate, onCreate }: Props & { onCreate: () => void }) {
   const [days, setDays] = useState('30');
+  const { data, engine, error } = useReporting(draft);
+  const size = (id: string) =>
+    engine?.campaigns.find((c) => c.id === id)?.contacts ??
+    data.enrollments.filter((e) => e.campaignId === id).length;
   const running = data.campaigns.filter((c) => c.status === 'Running').length;
   return (
     <>
@@ -730,6 +734,7 @@ function Overview({ data, navigate, onCreate }: Props & { onCreate: () => void }
           Create campaign
         </Button>
       </Heading>
+      {error && <div className="error-banner">Live numbers could not be loaded: {error}</div>}
       <div className="overview-strip">
         <div className="row">
           <span className="live-indicator" />
@@ -738,10 +743,11 @@ function Overview({ data, navigate, onCreate }: Props & { onCreate: () => void }
           </strong>
           <span className="muted">·</span>
           <span>
-            {
-              data.enrollments.filter((e) => !['finished', 'replied', 'skipped'].includes(e.state))
-                .length
-            }{' '}
+            {engine
+              ? engine.campaigns.reduce((n, c) => n + c.open, 0)
+              : data.enrollments.filter(
+                  (e) => !['finished', 'replied', 'skipped'].includes(e.state),
+                ).length}{' '}
             prospects in sequence
           </span>
         </div>
@@ -804,15 +810,23 @@ function Overview({ data, navigate, onCreate }: Props & { onCreate: () => void }
               .map((c) => {
                 const m = metrics(data, c.id, Number(days));
                 return (
-                  <button key={c.id} onClick={() => navigate(`campaigns/${c.id}`)}>
+                  <button
+                    key={c.id}
+                    onClick={() =>
+                      navigate(
+                        draft.campaigns.some((x) => x.id === c.id)
+                          ? `campaigns/${c.id}`
+                          : 'campaigns',
+                      )
+                    }
+                  >
                     <span className="campaign-icon">
                       <Megaphone size={18} />
                     </span>
                     <span className="grow">
                       <strong>{c.name}</strong>
                       <small>
-                        {data.enrollments.filter((e) => e.campaignId === c.id).length} prospects ·{' '}
-                        {m.replyRate}% reply rate
+                        {size(c.id)} prospects · {m.replyRate}% reply rate
                       </small>
                     </span>
                     <Badge>{c.status}</Badge>
@@ -926,7 +940,7 @@ function Campaigns({
           Create campaign
         </Button>
       </Heading>
-      <LiveCampaigns />
+      <LiveCampaigns stopped={data.settings.killSwitch} />
       <div className="tabs status-tabs">
         {['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'].map((s) => (
           <button className={filter === s ? 'active' : ''} key={s} onClick={() => setFilter(s)}>
@@ -2144,47 +2158,59 @@ function Senders({ data, change, notify }: Props) {
           {busy ? 'Connecting…' : 'Connect LinkedIn account'}
         </Button>
       </Heading>
-      <LiveSenders />
+      <LiveSenders
+        stopped={data.settings.killSwitch}
+        onAdjust={(live) => {
+          const own = data.senders.find((s) => s.id === live.id);
+          if (!own) return notify('Reconnect this LinkedIn account to change its limits.');
+          setEditing({
+            ...own,
+            limits: { ...own.limits, invite: live.invite_limit, message: live.message_limit },
+          });
+        }}
+      />
       {!data.senders.length && (
         <Empty
           title="No sender assigned"
           description="Connect your LinkedIn account to assign a sender to your campaign."
         />
       )}
-      <div className="sender-grid">
-        {data.senders.map((s) => (
-          <Panel key={s.id}>
-            <div className="row spread">
-              <div className="row">
-                <Avatar name={s.name} />
-                <span>
-                  <h3>{s.name}</h3>
-                  <small>{s.accountType}</small>
-                </span>
-              </div>
-              <Badge>{s.status}</Badge>
-            </div>
-            <div className="sender-limits">
-              {Object.entries(s.limits).map(([key, value]) => (
-                <div key={key}>
-                  <span>{stepLabels[key as keyof typeof stepLabels]}</span>
-                  <strong>
-                    {value}
-                    <small>/day</small>
-                  </strong>
+      {isLocal && (
+        <div className="sender-grid">
+          {data.senders.map((s) => (
+            <Panel key={s.id}>
+              <div className="row spread">
+                <div className="row">
+                  <Avatar name={s.name} />
+                  <span>
+                    <h3>{s.name}</h3>
+                    <small>{s.accountType}</small>
+                  </span>
                 </div>
-              ))}
-            </div>
-            <div className="row spread">
-              <small>{s.timezone}</small>
-              <Button onClick={() => setEditing(structuredClone(s))}>
-                <SlidersHorizontal size={15} />
-                Adjust limits
-              </Button>
-            </div>
-          </Panel>
-        ))}
-      </div>
+                <Badge>{s.status}</Badge>
+              </div>
+              <div className="sender-limits">
+                {Object.entries(s.limits).map(([key, value]) => (
+                  <div key={key}>
+                    <span>{stepLabels[key as keyof typeof stepLabels]}</span>
+                    <strong>
+                      {value}
+                      <small>/day</small>
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <div className="row spread">
+                <small>{s.timezone}</small>
+                <Button onClick={() => setEditing(structuredClone(s))}>
+                  <SlidersHorizontal size={15} />
+                  Adjust limits
+                </Button>
+              </div>
+            </Panel>
+          ))}
+        </div>
+      )}
       {editing && (
         <Modal title={`${editing.name} · Daily limits`} onClose={() => setEditing(null)}>
           <form
@@ -2203,34 +2229,47 @@ function Senders({ data, change, notify }: Props) {
                 These limits are shared across the sender’s campaigns. A daily limit does not
                 guarantee protection from account restrictions.
               </p>
-              {Object.entries(editing.limits).map(([key, value]) => (
-                <div className="limit-field" key={key}>
-                  <div className="row spread">
-                    <strong>{stepLabels[key as keyof typeof stepLabels]}</strong>
-                    <Badge tone={value <= safeLimits[key] ? 'connected' : 'paused'}>
-                      {value}/day
-                    </Badge>
+              {Object.entries(editing.limits)
+                .filter(([key]) => ['invite', 'message'].includes(key))
+                .map(([key, value]) => (
+                  <div className="limit-field" key={key}>
+                    <div className="row spread">
+                      <strong>{stepLabels[key as keyof typeof stepLabels]}</strong>
+                      <Badge tone={value <= safeLimits[key] ? 'connected' : 'paused'}>
+                        {value}/day
+                      </Badge>
+                    </div>
+                    <input
+                      aria-label={stepLabels[key as keyof typeof stepLabels]}
+                      type="range"
+                      min="1"
+                      max={maxLimits[key]}
+                      value={value}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          limits: { ...editing.limits, [key]: Number(e.target.value) },
+                        })
+                      }
+                    />
+                    <div className="row spread">
+                      <small>Conservative default: {safeLimits[key]}</small>
+                      <small>Maximum: {maxLimits[key]}</small>
+                    </div>
                   </div>
-                  <input
-                    aria-label={stepLabels[key as keyof typeof stepLabels]}
-                    type="range"
-                    min="1"
-                    max={maxLimits[key]}
-                    value={value}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        limits: { ...editing.limits, [key]: Number(e.target.value) },
-                      })
-                    }
-                  />
-                  <div className="row spread">
-                    <small>Conservative default: {safeLimits[key]}</small>
-                    <small>Maximum: {maxLimits[key]}</small>
-                  </div>
-                </div>
-              ))}
-              <Button onClick={() => setEditing({ ...editing, limits: { ...safeLimits } })}>
+                ))}
+              <Button
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    limits: {
+                      ...editing.limits,
+                      invite: safeLimits.invite,
+                      message: safeLimits.message,
+                    },
+                  })
+                }
+              >
                 <RefreshCw size={15} />
                 Reset to conservative limits
               </Button>
@@ -2247,7 +2286,8 @@ function Senders({ data, change, notify }: Props) {
     </>
   );
 }
-function Reports({ data }: Props) {
+function Reports({ data: draft }: Props) {
+  const { data, error } = useReporting(draft);
   const [days, setDays] = useState('30'),
     [client, setClient] = useState('');
   const list = data.campaigns.filter((c) => !client || c.clientId === client);
@@ -2278,6 +2318,7 @@ function Reports({ data }: Props) {
           Export CSV
         </Button>
       </Heading>
+      {error && <div className="error-banner">Live numbers could not be loaded: {error}</div>}
       <div className="report-filters">
         <Select
           label="Report client"

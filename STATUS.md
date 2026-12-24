@@ -12,7 +12,7 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Client workspaces and M4 detection (2026-12-24) ✅ built and tested (PR #20), ❌ not installed or deployed
+## Client workspaces and M4 detection (2026-12-24) ✅ live for Olivier's account only (Olivier: "finish my account first")
 - ✅ One workspace per client; one LinkedIn account belongs to exactly one workspace.
 - ✅ "Connect LinkedIn account" links the account to that workspace (screen + engine).
 - ✅ Start / Pause / Resume / Archive in the app act on the sending engine. Unsupported steps
@@ -23,7 +23,12 @@ Last updated: 2026-12-24
 - ✅ Inbox shows replies found on LinkedIn; answering happens in LinkedIn.
 - Likely cause of the refused invitations on 2026-12-17: another campaign (notes signed BD32)
   sends 23–37 invitations a day from Olivier's own account.
-- ❌ Overview, Contacts and Reports still read the browser draft.
+- ✅ Overview and Reports show the engine's real history (`campaign_engine_activity`).
+- ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
+- ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
+- ❌ Charts date a reply by when it was found, not when it was written.
+- ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
+- ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
 - ✅ `campaign_engine_report()` installed on the Radar database and checked on live data.

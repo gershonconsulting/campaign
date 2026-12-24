@@ -1,3 +1,4 @@
+import type { Data } from './model.ts';
 /** Real campaigns and senders as the sending engine holds them. Read-only:
  * the browser never writes these facts. Shapes match campaign_engine_live(). */
 export type LiveSender = {
@@ -71,7 +72,8 @@ export function campaignNote(c: LiveCampaign): string {
 }
 
 /** The state of the sending switch in words. */
-export function engineLine(e: EngineLive): string {
+export function engineLine(e: EngineLive, stopped = false): string {
+  if (stopped) return 'Sending is OFF · stopped in Settings';
   if (!e.engine) return 'Sending engine not installed';
   const mode = e.engine.pilot_mode ? ' · pilot mode (approved contacts only)' : '';
   return `Sending is ${e.engine.sending_enabled ? 'ON' : 'OFF'}${mode}`;
@@ -86,4 +88,64 @@ export function totals(e: EngineLive) {
     }),
     { messages: 0, invites: 0, contacts: 0 },
   );
+}
+
+/** What was really sent and received, from campaign_engine_activity(). */
+export type EngineActivity = {
+  campaigns: {
+    id: string;
+    in_app: boolean;
+    name: string;
+    status: string;
+    started_at: string | null;
+    contacts: number;
+    open: number;
+  }[];
+  activity: { id: string; campaign: string; type: string; at: string; name: string }[];
+};
+const DETAIL: Record<string, string> = {
+  'invitation.sent': 'Invitation sent',
+  'invitation.accepted': 'Invitation accepted',
+  'message.sent': 'Message sent',
+  'reply.received': 'Replied',
+};
+/** The workspace as the reporting screens read it: engine facts replace the
+ * draft's empty history, and campaigns started outside the app are listed too. */
+export function withEngine(data: Data, e: EngineActivity): Data {
+  const known = new Set(data.campaigns.map((c) => c.id));
+  const client = data.clients[0]?.id || '';
+  return {
+    ...data,
+    campaigns: [
+      ...data.campaigns,
+      ...e.campaigns
+        .filter((c) => !known.has(c.id))
+        .map(
+          (c) =>
+            ({
+              id: c.id,
+              name: c.name,
+              clientId: client,
+              status: c.status,
+              startedAt: c.started_at || undefined,
+              steps: [],
+            }) as unknown as Data['campaigns'][number],
+        ),
+    ],
+    people: [
+      ...data.people,
+      ...e.activity.map(
+        (a) =>
+          ({ id: `engine-${a.id}`, firstName: a.name, lastName: '' }) as Data['people'][number],
+      ),
+    ],
+    activities: e.activity.map((a) => ({
+      id: a.id,
+      campaignId: a.campaign,
+      personId: `engine-${a.id}`,
+      type: a.type,
+      at: a.at,
+      detail: DETAIL[a.type] || a.type,
+    })),
+  };
 }

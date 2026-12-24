@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
-import type { EngineLive } from './live';
+import type { EngineActivity, EngineLive } from './live';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -89,4 +89,11 @@ export async function workspaceName(): Promise<string> {
   if (!supabase) return 'Local drafts';
   const { data } = await supabase.rpc('campaign_me');
   return data?.workspace || 'Workspace';
+}
+/** Everything sent, accepted and answered in the last days, for reporting. */
+export async function engineActivity(): Promise<EngineActivity | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('campaign_engine_activity', { p_days: 90 });
+  if (error) throw error;
+  return data as EngineActivity;
 }

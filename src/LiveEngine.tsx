@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import { engineInbox, engineLive, type Reply } from './store';
+import { useEffect, useMemo, useState } from 'react';
+import { RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { engineActivity, engineInbox, engineLive, type Reply } from './store';
 import {
   campaignNote,
   engineLine,
@@ -8,9 +8,13 @@ import {
   settled,
   title,
   totals,
+  withEngine,
   workingDays,
+  type EngineActivity,
   type EngineLive,
+  type LiveSender,
 } from './live';
+import type { Data } from './model';
 import { Avatar, Badge, Button, Panel } from './ui';
 
 /** Loads the real engine state for the signed-in workspace. `null` = not
@@ -43,7 +47,24 @@ const when = (iso: string | null) =>
       })
     : '—';
 
-export function LiveCampaigns() {
+/** Reporting data with the engine's real history merged in. */
+export function useReporting(data: Data) {
+  const [engine, setEngine] = useState<EngineActivity | null>(null),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let on = true;
+    engineActivity()
+      .then((r) => on && setEngine(r))
+      .catch((e) => on && setError((e as Error).message));
+    return () => {
+      on = false;
+    };
+  }, []);
+  const merged = useMemo(() => (engine ? withEngine(data, engine) : data), [data, engine]);
+  return { data: merged, engine, error };
+}
+
+export function LiveCampaigns({ stopped }: { stopped: boolean }) {
   const { live, error, reload } = useEngineLive();
   if (live === null && !error) return null;
   if (error)
@@ -66,8 +87,8 @@ export function LiveCampaigns() {
           </small>
         </span>
         <span className="row">
-          <Badge tone={live.engine?.sending_enabled ? 'connected' : 'paused'}>
-            {engineLine(live)}
+          <Badge tone={live.engine?.sending_enabled && !stopped ? 'connected' : 'paused'}>
+            {engineLine(live, stopped)}
           </Badge>
           <Button onClick={reload}>
             <RefreshCw size={15} />
@@ -134,7 +155,13 @@ export function LiveCampaigns() {
   );
 }
 
-export function LiveSenders() {
+export function LiveSenders({
+  stopped,
+  onAdjust,
+}: {
+  stopped: boolean;
+  onAdjust: (s: LiveSender) => void;
+}) {
   const { live, error } = useEngineLive();
   if (live === null && !error) return null;
   if (error)
@@ -154,7 +181,8 @@ export function LiveSenders() {
               <span>
                 <h3>{s.label}</h3>
                 <small>
-                  {s.mode === 'live' ? 'Live sender' : 'Dry-run sender'} · {engineLine(live)}
+                  {s.mode === 'live' ? 'Live sender' : 'Dry-run sender'} ·{' '}
+                  {engineLine(live, stopped)}
                 </small>
               </span>
             </div>
@@ -181,6 +209,10 @@ export function LiveSenders() {
             <small>
               {workingDays(s.working_days)} · {s.hours_start}–{s.hours_end} · {s.timezone}
             </small>
+            <Button onClick={() => onAdjust(s)}>
+              <SlidersHorizontal size={15} />
+              Adjust limits
+            </Button>
           </div>
         </Panel>
       ))}
