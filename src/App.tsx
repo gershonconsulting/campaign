@@ -68,6 +68,7 @@ import {
   ResultsProvider,
   useResults,
 } from './Results';
+import { followUpStatus } from './results';
 import Sequence from './Sequence';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
@@ -510,7 +511,7 @@ export default function App() {
 }
 /** How many people replied and are still waiting for an answer. */
 function FollowUpCount() {
-  const count = useResults().people.filter((p) => !p.done).length;
+  const count = useResults().people.filter((p) => followUpStatus(p) === 'todo').length;
   return count ? <span className="nav-count">{count}</span> : null;
 }
 type Props = {

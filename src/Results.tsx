@@ -14,6 +14,8 @@ import {
   buckets,
   conversationUrl,
   daysAgo,
+  FOLLOW_UP_DAYS,
+  followUpStatus,
   profileUrl,
   rate,
   STATE_LABEL,
@@ -56,7 +58,13 @@ export function ResultsProvider({ children }: { children: ReactNode }) {
     Promise.all([results(), followUps()])
       .then(([r, f]) => {
         if (!on) return;
-        setData(r);
+        const waiting: Record<string, number> = {};
+        for (const p of f || [])
+          if (followUpStatus(p) === 'todo')
+            waiting[p.campaign_id] = (waiting[p.campaign_id] || 0) + 1;
+        setData(
+          r && { ...r, campaigns: r.campaigns.map((c) => ({ ...c, todo: waiting[c.id] || 0 })) },
+        );
         setPeople(f || []);
         setError('');
       })
@@ -359,7 +367,7 @@ export function Dashboard({
             to = daysAgo(1),
             t = sum(data.daily, from, to),
             before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
-            todo = people.filter((p) => !p.done),
+            todo = people.filter((p) => followUpStatus(p) === 'todo'),
             running = data.campaigns.filter((c) => c.status === 'running'),
             recent = data.campaigns.filter((c) => c.invites || c.messages).slice(0, 6);
           return (
@@ -383,7 +391,7 @@ export function Dashboard({
                 <a className="stat-card link" href="#inbox">
                   <span className="stat-label">People to follow up</span>
                   <strong className="todo">{n(todo.length)}</strong>
-                  <small>Open the list</small>
+                  <small>Replied in the last {FOLLOW_UP_DAYS} days</small>
                 </a>
               </div>
               <div className="dashboard-grid">
@@ -500,7 +508,7 @@ export function CampaignResultsList({ navigate }: { navigate: (p: string) => voi
 
 export function CampaignResults({ id }: { id: string }) {
   const { people } = useResults();
-  const [show, setShow] = useState('todo');
+  const [show, setShow] = useState('all');
   return (
     <Gate>
       {(data) => {
@@ -515,8 +523,9 @@ export function CampaignResults({ id }: { id: string }) {
           );
         const mine = data.daily.filter((d) => d.c === id),
           replied = people.filter((p) => p.campaign_id === id),
-          visible = replied.filter((p) => show === 'all' || p.done === (show === 'done')),
-          todo = replied.filter((p) => !p.done).length;
+          visible = replied.filter((p) => show === 'all' || followUpStatus(p) === show),
+          count = (s: string) => replied.filter((p) => followUpStatus(p) === s).length,
+          todo = count('todo');
         return (
           <>
             <a className="text-btn back-link" href="#campaigns">
@@ -589,7 +598,8 @@ export function CampaignResults({ id }: { id: string }) {
                   onChange={setShow}
                   options={[
                     { value: 'todo', label: `To follow up (${todo})` },
-                    { value: 'done', label: `Done (${replied.length - todo})` },
+                    { value: 'older', label: `Older replies (${count('older')})` },
+                    { value: 'done', label: `Done (${count('done')})` },
                     { value: 'all', label: `All (${replied.length})` },
                   ]}
                 />
@@ -752,24 +762,20 @@ function Everyone({ id }: { id: string }) {
 }
 
 export function FollowUps() {
-  const { people, setDone } = useResults();
+  const { people } = useResults();
   const [show, setShow] = useState('todo'),
     [campaign, setCampaign] = useState(''),
-    [age, setAge] = useState('0'),
     [search, setSearch] = useState(''),
     [limit, setLimit] = useState(50);
   const list = useMemo(() => {
-    const since = age === '0' ? '' : daysAgo(Number(age));
     return people.filter(
       (p) =>
-        (show === 'all' || p.done === (show === 'done')) &&
+        (show === 'all' || followUpStatus(p) === show) &&
         (!campaign || p.campaign_id === campaign) &&
-        p.at.slice(0, 10) >= since &&
         `${p.name} ${p.company}`.toLowerCase().includes(search.toLowerCase()),
     );
-  }, [people, show, campaign, age, search]);
+  }, [people, show, campaign, search]);
   const names = [...new Map(people.map((p) => [p.campaign_id, p.campaign]))];
-  const old = list.filter((p) => !p.done && p.at.slice(0, 10) < daysAgo(60));
   return (
     <>
       <Heading
@@ -787,6 +793,7 @@ export function FollowUps() {
                 onChange={setShow}
                 options={[
                   { value: 'todo', label: 'To follow up' },
+                  { value: 'older', label: 'Older replies' },
                   { value: 'done', label: 'Done' },
                   { value: 'all', label: 'All replies' },
                 ]}
@@ -800,24 +807,8 @@ export function FollowUps() {
                   ...names.map(([value, label]) => ({ value, label })),
                 ]}
               />
-              <Select
-                label="Replied"
-                value={age}
-                onChange={setAge}
-                options={[{ value: '0', label: 'Any date' }, ...PERIODS]}
-              />
             </div>
-            <Panel
-              title={`${n(list.length)} ${list.length === 1 ? 'person' : 'people'}`}
-              action={
-                show === 'todo' && old.length ? (
-                  <Button onClick={() => setDone(old, true)}>
-                    <Check size={15} />
-                    Mark {n(old.length)} older than 60 days as done
-                  </Button>
-                ) : undefined
-              }
-            >
+            <Panel title={`${n(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
               <PeopleLinks list={list.slice(0, limit)} />
               {!list.length && (
                 <Empty title="Nobody in this list" description="New replies appear here." />

@@ -55,6 +55,13 @@ export type People = {
   rows: PersonRow[];
 };
 
+/** A reply is "to follow up" for 30 days; after that it is an older reply. */
+export const FOLLOW_UP_DAYS = 30;
+export function followUpStatus(p: FollowUp, now = new Date()): 'todo' | 'older' | 'done' {
+  if (p.done) return 'done';
+  return +now - Date.parse(p.at) <= FOLLOW_UP_DAYS * 86400000 ? 'todo' : 'older';
+}
+
 /** Opens the conversation on LinkedIn: the exact thread when known, otherwise
  * the conversation with that person. */
 export function conversationUrl(thread: string | null, slug: string): string {

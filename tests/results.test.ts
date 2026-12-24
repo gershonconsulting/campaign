@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   buckets,
   conversationUrl,
+  followUpStatus,
   rate,
   sum,
   verdict,
@@ -29,6 +30,14 @@ test('a follow-up link opens the exact thread, or the conversation with that per
   assert.ok(conversationUrl('CLASSIC_2-x/../../evil?', 'fake').includes('compose/?recipient=fake'));
   assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
   assert.equal(profileSlug('https://example.com/'), '');
+});
+
+test('a reply is to follow up for 30 days unless marked done', () => {
+  const now = new Date('2026-12-24T12:00:00Z');
+  const p = (at: string, done = false) => ({ at, done }) as any;
+  assert.equal(followUpStatus(p('2026-11-25T12:00:00Z'), now), 'todo');
+  assert.equal(followUpStatus(p('2026-11-23T12:00:00Z'), now), 'older');
+  assert.equal(followUpStatus(p('2026-12-24T12:00:00Z', true), now), 'done');
 });
 
 test('long campaigns are read in slices of less than 90 days, without gaps', () => {

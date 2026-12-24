@@ -21,6 +21,8 @@ Last updated: 2026-12-24
 - ✅ Earlier Botdog campaigns: `campaign-history` copies totals, daily numbers and who replied from
   Botdog's API (GET only). Running campaigns hourly, finished ones daily, 10 per run.
   The key is the one saved in Radar for the member's `campaign_members.radar_owner`.
+- ✅ "To follow up" = replied in the last 30 days and not marked done; earlier ones are "Older replies".
+- ✅ Verified 2026-12-24: 33 Botdog campaigns, 708 people; daily numbers add up to Botdog's totals.
 - Known limit: Campaign cannot see whether he already answered on LinkedIn; "Done" is manual.
 - ✅ Installed 2026-12-24 (Olivier's OK): migration 202612250001, function `campaign-history`, cron every
   15 minutes (supabase/ops/install-results-cron.sql).
