@@ -1,7 +1,16 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   ArrowLeft,
   Check,
+  Copy,
   Download,
   ExternalLink,
   Megaphone,
@@ -9,7 +18,21 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { campaignPeople, followUps, markFollowUps, results } from './store';
+import {
+  campaignMessages,
+  campaignPeople,
+  followUps,
+  markFollowUps,
+  personMessages,
+  results,
+} from './store';
+import {
+  appVariables,
+  delay,
+  type CampaignMessages,
+  type PersonMessage,
+  type SentStep,
+} from './duplicate';
 import {
   buckets,
   conversationUrl,
@@ -236,10 +259,12 @@ function Steps({ rows }: { rows: [string, number, string][] }) {
 function CampaignRows({
   list,
   navigate,
+  onDuplicate,
   compact = false,
 }: {
   list: ResultCampaign[];
   navigate: (p: string) => void;
+  onDuplicate?: (c: ResultCampaign) => void;
   compact?: boolean;
 }) {
   return (
@@ -256,6 +281,11 @@ function CampaignRows({
             <th className="num">Replies</th>
             <th className="num">To follow up</th>
             {!compact && <th>Last activity</th>}
+            {onDuplicate && (
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -294,6 +324,18 @@ function CampaignRows({
                 <strong className={c.todo ? 'todo' : ''}>{n(c.todo)}</strong>
               </td>
               {!compact && <td>{day(c.last_at)}</td>}
+              {onDuplicate && (
+                <td onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="icon-btn"
+                    title="Duplicate campaign"
+                    aria-label={`Duplicate ${c.name}`}
+                    onClick={() => onDuplicate(c)}
+                  >
+                    <Copy size={16} />
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -444,7 +486,13 @@ export function Dashboard({
 }
 
 const TABS = ['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'];
-export function CampaignResultsList({ navigate }: { navigate: (p: string) => void }) {
+export function CampaignResultsList({
+  navigate,
+  onDuplicate,
+}: {
+  navigate: (p: string) => void;
+  onDuplicate: (c: ResultCampaign) => void;
+}) {
   const [tab, setTab] = useState('All'),
     [search, setSearch] = useState('');
   return (
@@ -494,7 +542,7 @@ export function CampaignResultsList({ navigate }: { navigate: (p: string) => voi
                 </Button>
               </div>
               {list.length ? (
-                <CampaignRows list={list} navigate={navigate} />
+                <CampaignRows list={list} navigate={navigate} onDuplicate={onDuplicate} />
               ) : (
                 <Empty title="No campaigns here" description="Try another tab or search." />
               )}
@@ -506,7 +554,124 @@ export function CampaignResultsList({ navigate }: { navigate: (p: string) => voi
   );
 }
 
-export function CampaignResults({ id }: { id: string }) {
+const STEP_NAME: Record<string, string> = {
+  visit: 'Profile visit',
+  invite: 'Invitation',
+  message: 'Message',
+  inmail: 'InMail',
+};
+/** The sequence as written, right under the campaign's name. */
+function Messages({ id }: { id: string }) {
+  const [data, setData] = useState<CampaignMessages | null>(null),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let on = true;
+    campaignMessages(id)
+      .then((r) => on && setData(r))
+      .catch((e) => on && setError((e as Error).message));
+    return () => {
+      on = false;
+    };
+  }, [id]);
+  const steps = data?.steps || [],
+    paths = [...new Set(steps.map((s) => s.path || ''))];
+  let message = 0;
+  const title = (s: SentStep) =>
+    s.type === 'message' ? `Message ${++message}` : STEP_NAME[s.type] || s.label || 'Other step';
+  return (
+    <Panel title="Messages in this campaign" className="messages-panel">
+      {error && (
+        <div className="notice" role="alert">
+          Messages could not be loaded: {error}
+        </div>
+      )}
+      {!data && !error && <p className="muted">Loading messages…</p>}
+      {data && !data.steps && (
+        <Empty title="Messages not read yet" description="They are copied from Botdog shortly." />
+      )}
+      {data?.steps && !steps.length && (
+        <Empty title="No messages" description="This campaign has no sequence." />
+      )}
+      {!!data?.personalised && (
+        <p className="notice subtle">
+          {n(data.personalised)} {data.personalised === 1 ? 'person has' : 'people have'} their own
+          text. Click “Read” next to a name under “Everyone in this campaign”.
+        </p>
+      )}
+      {paths.map((path) => {
+        message = 0;
+        return (
+          <Fragment key={path}>
+            {path && <h4 className="path-title">{path}</h4>}
+            <ol className="sent-steps">
+              {steps
+                .filter((s) => (s.path || '') === path)
+                .map((s, i) => (
+                  <li key={i}>
+                    {s.type === 'acceptance' ? (
+                      <small className="muted">
+                        Continues only if the invitation is accepted within{' '}
+                        {Math.round(s.hours / 24)} days
+                      </small>
+                    ) : (
+                      <>
+                        <strong>{title(s)}</strong>{' '}
+                        <small className="muted">{delay(s.hours)}</small>
+                        {s.subject && <p className="subject">Subject: {s.subject}</p>}
+                        {s.text && <p className="sent-text">{appVariables(s.text)}</p>}
+                        {s.type === 'invite' && !s.text && (
+                          <small className="muted"> · without a note</small>
+                        )}
+                        {s.attachment && <small className="muted">With an attached document</small>}
+                      </>
+                    )}
+                  </li>
+                ))}
+            </ol>
+          </Fragment>
+        );
+      })}
+    </Panel>
+  );
+}
+
+/** The exact text prepared for one person. */
+function PersonMessages({ id }: { id: string }) {
+  const [list, setList] = useState<PersonMessage[] | null>(null),
+    [error, setError] = useState('');
+  useEffect(() => {
+    let on = true;
+    personMessages(id)
+      .then((r) => on && setList(r || []))
+      .catch((e) => on && setError((e as Error).message));
+    return () => {
+      on = false;
+    };
+  }, [id]);
+  if (error) return <p role="alert">Messages could not be loaded: {error}</p>;
+  if (!list) return <p className="muted">Loading messages…</p>;
+  return (
+    <ol className="sent-steps">
+      {list.map((m, i) => (
+        <li key={i}>
+          <strong>{STEP_NAME[m.type]}</strong>{' '}
+          <small className="muted">
+            {m.sent_at ? `sent ${new Date(m.sent_at).toLocaleString()}` : 'not sent'}
+          </small>
+          <p className="sent-text">{m.text || 'Without a note'}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function CampaignResults({
+  id,
+  onDuplicate,
+}: {
+  id: string;
+  onDuplicate: (c: ResultCampaign) => void;
+}) {
   const { people } = useResults();
   const [show, setShow] = useState('all');
   return (
@@ -541,11 +706,17 @@ export function CampaignResults({ id }: { id: string }) {
                     : `${c.sender || 'No sender'} · ${c.started_at ? `started ${day(c.started_at)}` : 'not started'}`}
                 </p>
               </div>
-              {c.app_campaign_id && (
-                <a className="btn" href={`#campaigns/${c.app_campaign_id}`}>
-                  Edit campaign
-                </a>
-              )}
+              <div className="row">
+                {c.app_campaign_id && (
+                  <a className="btn" href={`#campaigns/${c.app_campaign_id}`}>
+                    Edit campaign
+                  </a>
+                )}
+                <Button primary onClick={() => onDuplicate(c)}>
+                  <Copy size={15} />
+                  Duplicate
+                </Button>
+              </div>
             </div>
             <p className="verdict">{verdict(c, data.campaigns)}</p>
             <div className="stats-grid">
@@ -566,6 +737,8 @@ export function CampaignResults({ id }: { id: string }) {
               />
               <Tile label="People to follow up" value={n(todo)} sub={`${replied.length} replied`} />
             </div>
+            <Messages id={id} />
+            <br />
             <div className="dashboard-grid">
               <Panel title="Activity over time">
                 {mine.length ? (
@@ -626,6 +799,7 @@ function Everyone({ id }: { id: string }) {
   const [state, setState] = useState(''),
     [search, setSearch] = useState(''),
     [offset, setOffset] = useState(0),
+    [open, setOpen] = useState(''),
     [data, setData] = useState<People | null>(null),
     [error, setError] = useState('');
   useEffect(() => {
@@ -679,43 +853,62 @@ function Everyone({ id }: { id: string }) {
                 <th>Invited</th>
                 <th>Connected</th>
                 <th>Last message</th>
+                <th>Messages</th>
                 <th>LinkedIn</th>
               </tr>
             </thead>
             <tbody>
               {data?.rows.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <a href={profileUrl(p.slug)} target="_blank" rel="noreferrer">
-                      <strong>{p.name || p.slug}</strong>
-                    </a>
-                    <small>{[p.title, p.company].filter(Boolean).join(' · ').slice(0, 80)}</small>
-                  </td>
-                  <td>
-                    {STATE_LABEL[p.state] || p.state}
-                    {p.last_error && <small>{p.last_error}</small>}
-                  </td>
-                  <td>{day(p.invite_sent_at)}</td>
-                  <td>{day(p.connected_at)}</td>
-                  <td>{day(p.last_message_at)}</td>
-                  <td>
-                    {p.last_message_at || p.thread ? (
-                      <a
-                        className="text-btn"
-                        href={conversationUrl(p.thread, p.slug)}
-                        target="linkedin-conversation"
-                      >
-                        Conversation <ExternalLink size={13} />
+                <Fragment key={p.id}>
+                  <tr>
+                    <td>
+                      <a href={profileUrl(p.slug)} target="_blank" rel="noreferrer">
+                        <strong>{p.name || p.slug}</strong>
                       </a>
-                    ) : (
-                      '–'
-                    )}
-                  </td>
-                </tr>
+                      <small>{[p.title, p.company].filter(Boolean).join(' · ').slice(0, 80)}</small>
+                    </td>
+                    <td>
+                      {STATE_LABEL[p.state] || p.state}
+                      {p.last_error && <small>{p.last_error}</small>}
+                    </td>
+                    <td>{day(p.invite_sent_at)}</td>
+                    <td>{day(p.connected_at)}</td>
+                    <td>{day(p.last_message_at)}</td>
+                    <td>
+                      <button
+                        className="text-btn"
+                        aria-expanded={open === p.id}
+                        onClick={() => setOpen(open === p.id ? '' : p.id)}
+                      >
+                        {open === p.id ? 'Hide' : 'Read'}
+                      </button>
+                    </td>
+                    <td>
+                      {p.last_message_at || p.thread ? (
+                        <a
+                          className="text-btn"
+                          href={conversationUrl(p.thread, p.slug)}
+                          target="linkedin-conversation"
+                        >
+                          Conversation <ExternalLink size={13} />
+                        </a>
+                      ) : (
+                        '–'
+                      )}
+                    </td>
+                  </tr>
+                  {open === p.id && (
+                    <tr>
+                      <td colSpan={7}>
+                        <PersonMessages id={p.id} />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
               ))}
               {data && !data.rows.length && (
                 <tr>
-                  <td colSpan={6}>Nobody matches.</td>
+                  <td colSpan={7}>Nobody matches.</td>
                 </tr>
               )}
             </tbody>
@@ -737,26 +930,6 @@ function Everyone({ id }: { id: string }) {
           </div>
         )}
       </Panel>
-      {!!data?.steps.length && (
-        <Panel title="What this campaign sends">
-          <ol className="sent-steps">
-            {data.steps.map((s, i) => (
-              <li key={i}>
-                <strong>
-                  {{ visit: 'Profile visit', invite: 'Invitation', message: 'Message' }[s.type] ||
-                    s.type}
-                </strong>{' '}
-                <small className="muted">
-                  {s.delay_days
-                    ? `after ${s.delay_days} day${s.delay_days > 1 ? 's' : ''}`
-                    : 'right away'}
-                </small>
-                {s.text && <p>{s.text}</p>}
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      )}
     </>
   );
 }

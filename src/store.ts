@@ -3,6 +3,7 @@ import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
 import type { EngineLive } from './live';
 import type { FollowUp, People, Results } from './results';
+import type { CampaignMessages, PersonMessage } from './duplicate';
 import { linkedInEnabled, noAccess } from './signin';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
@@ -114,6 +115,12 @@ export const campaignPeople = (id: string, state: string, search: string, offset
     p_search: search,
     p_offset: offset,
   });
+/** The sequence of a campaign as it was written. */
+export const campaignMessages = (id: string) =>
+  read<CampaignMessages>('campaign_messages', { p_campaign: id });
+/** What one person receives, step by step. */
+export const personMessages = (id: string) =>
+  read<PersonMessage[]>('campaign_person_messages', { p_contact: id });
 export async function markFollowUps(items: FollowUp[], done: boolean) {
   for (const source of ['campaign', 'botdog']) {
     const ids = items.filter((x) => x.source === source).map((x) => x.id);

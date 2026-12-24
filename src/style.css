@@ -3230,3 +3230,24 @@ a.stat-card.link:hover {
     width: 100%;
   }
 }
+
+.sent-text {
+  max-width: 75ch;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f6f6f8;
+  overflow-wrap: anywhere;
+}
+.sent-steps .subject {
+  font-weight: 600;
+}
+.path-title {
+  margin: 24px 0 12px;
+  font-size: 0.875rem;
+}
+.copy-notes {
+  margin: 14px 0 0;
+  padding-left: 18px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
