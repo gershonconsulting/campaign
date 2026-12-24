@@ -32,7 +32,9 @@ Last updated: 2026-12-24
 - ❌ Migration 202612240002_campaign_radar_feed.sql (after 202612240001): invitation-only start,
   lookups paced by daily limits, no message to people already connected, Radar feed every
   10 minutes into the running campaign, best grade first. Not installed.
-- Cutover order: install 202612240001 + 202612240002 and the reconcile function; unschedule
+- ✅ 202612240001 installed 2026-12-24. ❌ 202612240002 not installed (approval card timed out twice);
+  rewritten without its temporary helper function, so it deletes nothing.
+- Cutover order: install 202612240002 and the reconcile function; unschedule
   radar-botdog-push; in Botdog pause "Profile Visit" and "Send Invitation" on 26 and 28 (messages
   stay on); start both drafts; run campaign_engine_radar_feed().
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.

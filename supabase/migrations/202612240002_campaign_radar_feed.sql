@@ -22,36 +22,39 @@ language sql stable set search_path=pg_catalog,campaign_engine,pg_temp as $$
 $$;
 
 -- Small edits to installed functions; each must match exactly once.
-create function campaign_engine.patch_202612240002(src text,old text,new text) returns text
-language plpgsql set search_path=pg_catalog,pg_temp as $$ begin
-  if length(src)-length(replace(src,old,''))<>length(old) then raise exception 'Engine function changed; review this migration: %',left(old,60); end if;
-  return replace(src,old,new);
-end $$;
-do $$ declare src text; begin
-  -- A sequence needs an invitation or a message.
-  src:=pg_get_functiondef('campaign_engine.start_m2(uuid,timestamptz)'::regprocedure);
-  execute campaign_engine.patch_202612240002(src,'where campaign_id=c.id and type=''message'') or','where campaign_id=c.id and type in (''message'',''invite'')) or');
-
-  src:=pg_get_functiondef('campaign_engine.plan_m2(timestamptz,int)'::regprocedure);
-  src:=campaign_engine.patch_202612240002(src,'order by x.next_action_at,x.id limit',
-    'and (x.state<>''queued'' or pc.sender_account_id=any(array(select sa.id from sender_accounts sa where lookup_room(sa.id,p_now))))
-    order by (x.state=''queued''),case when x.state=''queued'' then x.priority end,x.next_action_at,x.id limit');
-  src:=campaign_engine.patch_202612240002(src,'if ct.state=''queued'' then kind:=''lookup'';',
-    'if ct.state=''queued'' then
+do $$ declare f text; src text; e text[]; edits text[][]; begin
+  foreach f in array array['campaign_engine.start_m2(uuid,timestamptz)','campaign_engine.plan_m2(timestamptz,int)'] loop
+    src:=pg_get_functiondef(f::regprocedure);
+    edits:=case when f like '%start_m2%' then array[
+    -- A sequence needs an invitation or a message.
+    array['where campaign_id=c.id and type=''message'') or',
+      'where campaign_id=c.id and type in (''message'',''invite'')) or']] else array[
+    -- Paced lookups, best grade first and after due messages; no message to people
+    -- connected before the campaign; a campaign fed by Radar stays open.
+    array['order by x.next_action_at,x.id limit',
+      'and (x.state<>''queued'' or pc.sender_account_id=any(array(select sa.id from sender_accounts sa where lookup_room(sa.id,p_now))))
+    order by (x.state=''queued''),case when x.state=''queued'' then x.priority end,x.next_action_at,x.id limit'],
+    array['if ct.state=''queued'' then kind:=''lookup'';',
+      'if ct.state=''queued'' then
       if not lookup_room(c.sender_account_id,p_now) then continue; end if;
-      kind:=''lookup'';');
-  src:=campaign_engine.patch_202612240002(src,'if st.type=''message'' and ct.state not in (''connected'',''messaging'') then',
-    'if st.type=''message'' and ct.state=''connected'' and ct.invite_sent_at is null and c.settings->>''only_new_connections''=''true'' then
+      kind:=''lookup'';'],
+    array['if st.type=''message'' and ct.state not in (''connected'',''messaging'') then',
+      'if st.type=''message'' and ct.state=''connected'' and ct.invite_sent_at is null and c.settings->>''only_new_connections''=''true'' then
         update campaign_contacts set state=''finished'',last_error=''Already connected before this campaign'',updated_at=p_now where id=ct.id;
         continue;
       end if;
-      if st.type=''message'' and ct.state not in (''connected'',''messaging'') then');
-  -- A campaign fed by Radar stays open for the next prospects.
-  src:=campaign_engine.patch_202612240002(src,'set status=''completed'' where pc.status=''running'' and',
-    'set status=''completed'' where pc.status=''running'' and not pc.settings ? ''radar_source'' and');
-  execute src;
+      if st.type=''message'' and ct.state not in (''connected'',''messaging'') then'],
+    array['set status=''completed'' where pc.status=''running'' and',
+      'set status=''completed'' where pc.status=''running'' and not pc.settings ? ''radar_source'' and']] end;
+    foreach e slice 1 in array edits loop
+      if length(src)-length(replace(src,e[1],''))<>length(e[1]) then
+        raise exception 'Engine function changed; review this migration: %',left(e[1],60);
+      end if;
+      src:=replace(src,e[1],e[2]);
+    end loop;
+    execute src;
+  end loop;
 end $$;
-drop function campaign_engine.patch_202612240002(text,text,text);
 
 create function campaign_engine.grade_priority(p_grade text) returns smallint language sql immutable
 set search_path=pg_catalog,pg_temp as $$
