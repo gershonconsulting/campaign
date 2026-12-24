@@ -144,7 +144,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612240001_campaign_clients_live',
     '202612240003_campaign_activity',
     '202612250001_campaign_results',
-    '202612250002_campaign_messages',
+    '202612250003_campaign_messages',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
