@@ -14,6 +14,7 @@ test('Radar campaigns on the engine', { timeout: 180_000 }, async (t) => {
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     create table public.campaign_workspaces(id uuid primary key,name text not null,data jsonb not null default '{}',revision bigint not null default 0,updated_at timestamptz not null default now());
     create table public.campaign_members(user_id uuid primary key,workspace_id uuid references public.campaign_workspaces(id),role text not null default 'owner');
+    create table public.config(owner_key text,key text,value text);
     create schema vault; create table vault.decrypted_secrets(name text,decrypted_secret text);
     create table public.targets(owner_key text,lead_id text,linkedin_url text,first_name text,last_name text,company text,title text,grade text,connection text,botdog_pushed timestamptz);
     create table public.bridges(owner_key text,urn text,linkedin_url text,name text,source text,title text,connection text,active boolean,botdog_pushed timestamptz);
@@ -25,7 +26,9 @@ test('Radar campaigns on the engine', { timeout: 180_000 }, async (t) => {
     '202612170003_campaign_engine_refusals',
     '202612180001_campaign_engine_live_view',
     '202612240001_campaign_clients_live',
-    '202612240002_campaign_radar_feed',
+    '202612240003_campaign_activity',
+    '202612250001_campaign_results',
+    '202612250002_campaign_radar_feed',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -96,6 +99,25 @@ test('Radar campaigns on the engine', { timeout: 180_000 }, async (t) => {
     const c = await create('Visit only', [{ type: 'visit' }], {});
     await load(c, [{ linkedin_public_id: 'fake-v' }]);
     await assert.rejects(q('select public.campaign_engine_start($1)', [c]), /Invalid sequence/);
+  });
+
+  await t.test('a campaign scheduled for later does not hold back lookups today', async () => {
+    const later = await create('Later', [{ type: 'message', body: 'Hi' }], {});
+    await load(
+      later,
+      Array.from({ length: 31 }, (_, i) => ({ linkedin_public_id: `later-${i}` })),
+    );
+    const START = '2027-01-04T14:00:00Z';
+    await q('select public.campaign_engine_start($1,$2)', [later, START]);
+    await q(
+      `insert into campaign_engine.campaign_actions(workspace_id,campaign_id,contact_id,sender_account_id,type,scheduled_for,idempotency_key,created_at)
+       select workspace_id,campaign_id,id,$2,'lookup','2027-01-04T14:00:00Z',id||':lookup:lookup','2026-12-24T20:00:00Z' from campaign_engine.campaign_contacts where campaign_id=$1`,
+      [later, s],
+    );
+    assert.equal(await v('select campaign_engine.lookup_room($1,$2) v', [s, NOW]), true);
+    assert.equal(await v('select campaign_engine.lookup_room($1,$2) v', [s, START]), false);
+    await q('delete from campaign_engine.campaign_actions where campaign_id=$1', [later]);
+    await q("update campaign_engine.campaigns set status='archived' where id=$1", [later]);
   });
 
   await t.test('a large list is looked up in small batches, best grade first', async () => {

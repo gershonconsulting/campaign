@@ -12,7 +12,22 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Client workspaces and M4 detection (2026-12-24) ✅ built and tested (PR #20), ❌ not installed or deployed
+## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
+- ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
+- ✅ Olivier's rule: conversations are NOT collected. A reply is stored as who and when; a database
+  constraint (`inbox_no_text`) refuses text. "Open conversation" links straight to LinkedIn:
+  `/messaging/thread/<id>/` when the thread is known, else `/messaging/compose/?recipient=<slug>`
+  (both checked on his account 2026-12-24).
+- ✅ Earlier Botdog campaigns: `campaign-history` copies totals, daily numbers and who replied from
+  Botdog's API (GET only). Running campaigns hourly, finished ones daily, 10 per run.
+  The key is the one saved in Radar for the member's `campaign_members.radar_owner`.
+- ✅ "To follow up" = replied in the last 30 days and not marked done; earlier ones are "Older replies".
+- ✅ Verified 2026-12-24: 33 Botdog campaigns, 708 people; daily numbers add up to Botdog's totals.
+- Known limit: Campaign cannot see whether he already answered on LinkedIn; "Done" is manual.
+- ✅ Installed 2026-12-24 (Olivier's OK): migration 202612250001, function `campaign-history`, cron every
+  15 minutes (supabase/ops/install-results-cron.sql).
+
+## Client workspaces and M4 detection (2026-12-24) ✅ live for Olivier's account only (Olivier: "finish my account first")
 - ✅ One workspace per client; one LinkedIn account belongs to exactly one workspace.
 - ✅ "Connect LinkedIn account" links the account to that workspace (screen + engine).
 - ✅ Start / Pause / Resume / Archive in the app act on the sending engine. Unsupported steps
@@ -20,25 +35,43 @@ Last updated: 2026-12-24
 - ✅ "Stop all sending" in Settings really stops that workspace. New workspaces start stopped.
 - ✅ Replies and acceptances: `campaign-reconcile` polls; follow-ups re-check the chat first.
 - ✅ `campaign_members.radar_owner` links a login to its Radar account when emails differ.
-- ✅ Inbox shows replies found on LinkedIn; answering happens in LinkedIn.
 - Likely cause of the refused invitations on 2026-12-17: another campaign (notes signed BD32)
   sends 23–37 invitations a day from Olivier's own account.
-- ❌ Overview, Contacts and Reports still read the browser draft.
+- ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
+- ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
+- ❌ Contacts shows only prospects added in the app.
+- ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
-## Radar campaigns out of Botdog (2026-12-24) ❌ drafts ready, not started
-- ✅ Drafts on the engine: "Radar Prospects — invitation + 3 messages" (add2f055) and
+## Radar campaigns out of Botdog (2026-12-24, Olivier: "1" and "all campaigns resumed today")
+- Drafts on the engine: "Radar Prospects — invitation + 3 messages" (add2f055) and
   "Radar Bridges — invitation only" (cf3f022a). Texts copied word for word from Botdog 26.
-- ✅ Left out: anyone Botdog invited, connected, stopped or skipped, and 1st-degree contacts.
-- ❌ Migration 202612240002_campaign_radar_feed.sql (after 202612240001): invitation-only start,
-  lookups paced by daily limits, no message to people already connected, Radar feed every
-  10 minutes into the running campaign, best grade first. Not installed.
-- ✅ 202612240001 installed 2026-12-24. ❌ 202612240002 not installed (approval card timed out twice);
-  rewritten without its temporary helper function, so it deletes nothing.
-- Cutover order: install 202612240002 and the reconcile function; unschedule
-  radar-botdog-push; in Botdog pause "Profile Visit" and "Send Invitation" on 26 and 28 (messages
-  stay on); start both drafts; run campaign_engine_radar_feed().
+- Migration 202612250002_campaign_radar_feed.sql: invitation-only start, lookups paced by the
+  daily limits, no message to people already connected, Radar feed every 10 minutes, best grade first.
+- A campaign scheduled for later (AgentDisco 04) no longer uses up the lookup stock before it starts.
+- Order: install migration; unschedule radar-botdog-push; pause "Profile Visit" and "Send Invitation"
+  in Botdog 26 and 28 (messages stay on); start Bridges; Prospects after 5 invitations went through.
+- LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
+  120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
 - Pending invitations are not withdrawn automatically (Botdog did after 30 days).
+
+## Connect LinkedIn step (2026-12-24, Olivier's option 97)
+- ✅ A connected account shows "Connected" and no connect button; a lost session shows "Reconnect",
+  which signs the same account in again. The server also refuses to send a connected user to Unipile.
+- ❌ Own address auth.gershon.ai for Unipile's sign-in page: CNAME auth -> auth.unipile.com, verify and
+  enable it in the Unipile v2 dashboard, then set the secret UNIPILE_AUTH_DOMAIN=auth.gershon.ai.
+
+## Sign in with LinkedIn (2026-12-24)
+- ✅ Built: LinkedIn button (appears by itself once the provider is on in Supabase Auth);
+  `campaign_login_access` + `campaign_claim_access()` open a workspace from a verified,
+  listed LinkedIn email. Email link stays as a fallback. tests/signin.test.ts.
+- LinkedIn app "Campaign" (client ID 86rq4puagghimm) created by Olivier.
+  Return address: https://pkzeeqehwmtnqxdpdesl.supabase.co/auth/v1/callback
+- ✅ Live 2026-12-24 (PR #23): migration installed, olivier@attia.com listed as owner, provider on,
+  site deployed; the button reaches LinkedIn's sign-in page.
+- ❌ First complete sign-in by Olivier not yet seen (`campaign_login_access.claimed_at` is empty until then).
+- New person: add one `campaign_login_access` row with their LinkedIn email and workspace.
+- This is separate from the Unipile connection, which stays the sending route.
 
 ## Daily report (2026-12-17) ✅ built, ❌ email key missing
 - ✅ `campaign_engine_report()` installed on the Radar database and checked on live data.
@@ -89,7 +122,7 @@ Last updated: 2026-12-24
 - ❌ M4 rest: webhooks, automatic resolution of ambiguous sends, replying from the app.
 - ❌ M5: running-campaign source integration/write-back.
 - ❌ M6: production deployment via workflow, login/membership and health verification.
-- ❌ M7: Overview dashboard in the app (issue #9).
+- ❌ M7 (issue #9): dashboard live; still missing health score, best-time heatmap, audience, weekly goal.
 - ❌ Rotate the Unipile test key in Vault before go-live (Claude).
 
 ## Tests

@@ -157,13 +157,20 @@ export interface ProviderAccount {
 export const getAccount = (id: string) =>
   request<ProviderAccount>(`accounts/${encodeURIComponent(accountId(id))}`);
 
-export async function createAuthLink(expiresOn: string, redirectUri: string) {
+/** True when LinkedIn can be used now, so nobody needs to sign in again. */
+export const isConnected = (a: ProviderAccount) => a.status === 'running' && a.is_locked === false;
+
+/** With `reconnect`, the same account is signed in again instead of a second one being added.
+ * UNIPILE_AUTH_DOMAIN shows the page on our own address (verified in Unipile first). */
+export async function createAuthLink(expiresOn: string, redirectUri: string, reconnect?: string) {
+  const domain = Deno.env.get('UNIPILE_AUTH_DOMAIN');
   const result = await request<{ link: string }>('auth/link', {
     method: 'POST',
     body: JSON.stringify({
-      providers: ['linkedin'],
+      ...(reconnect ? { account_id: accountId(reconnect) } : { providers: ['linkedin'] }),
       expires_on: expiresOn,
       redirect_uri: redirectUri,
+      ...(domain ? { domain } : {}),
     }),
   });
   if (typeof result.link !== 'string' || new URL(result.link).protocol !== 'https:')

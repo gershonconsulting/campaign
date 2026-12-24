@@ -137,7 +137,6 @@ export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
           p_contact: send.contact_id,
           p_chat: send.chat_id,
           p_message: reply.id,
-          p_text: reply.text || '',
           p_at: reply.timestamp,
         });
         return 'replied';

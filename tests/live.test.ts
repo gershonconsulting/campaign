@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   campaignNote,
+  connectStep,
   engineLine,
   percent,
   settled,
@@ -67,6 +68,21 @@ test('working days, switch line and totals read plainly', () => {
   );
   assert.equal(engineLine({ ...live, engine: null }), 'Sending engine not installed');
   assert.deepEqual(totals(live), { messages: 33, invites: 0, contacts: 34 });
+});
+
+test('the connect step disappears once an account is connected', () => {
+  const s = (
+    status: 'active' | 'paused' | 'disconnected',
+    paused_reason: string | null = null,
+  ) => ({
+    status,
+    paused_reason,
+  });
+  assert.equal(connectStep([]), 'connect');
+  assert.equal(connectStep([s('active')]), 'connected');
+  assert.equal(connectStep([s('paused', 'Two refusals in a row')]), 'connected');
+  assert.equal(connectStep([s('disconnected')]), 'reconnect');
+  assert.equal(connectStep([s('paused', 'account.status.disconnected')]), 'reconnect');
 });
 
 // The database function itself, in an isolated in-memory PostgreSQL.

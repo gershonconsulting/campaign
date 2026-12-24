@@ -31,3 +31,7 @@ verify_jwt = false
 [functions.campaign-reconcile]
 verify_jwt = false
 # Dedicated scheduler secret; reads LinkedIn for replies and acceptances, sends nothing.
+
+[functions.campaign-history]
+verify_jwt = false
+# Dedicated scheduler secret; reads results of earlier campaigns from Botdog, sends nothing.

@@ -6,7 +6,8 @@ alter table campaign_engine.campaign_contacts add column priority smallint not n
 
 -- One lookup is one profile request on the member's own LinkedIn account. A large
 -- list must not be looked up at once: keep a small stock ready to invite, and
--- never exceed the account's own daily invitation + message limits.
+-- never exceed the account's own daily invitation + message limits. A campaign
+-- scheduled for a later date does not use up the stock before it starts.
 create function campaign_engine.lookup_room(p_sender uuid,p_now timestamptz) returns boolean
 language sql stable set search_path=pg_catalog,campaign_engine,pg_temp as $$
   select s.execution_mode<>'live' or (
@@ -14,9 +15,11 @@ language sql stable set search_path=pg_catalog,campaign_engine,pg_temp as $$
       and a.created_at>=(date_trunc('day',p_now at time zone s.timezone) at time zone s.timezone))
       < s.daily_invite_limit+s.daily_message_limit
     and (select count(*) from campaign_actions a join campaigns c on c.id=a.campaign_id
-      where a.sender_account_id=s.id and a.type='lookup' and a.status in ('pending','claimed') and c.status='running')
+      where a.sender_account_id=s.id and a.type='lookup' and a.status in ('pending','claimed') and c.status='running'
+      and c.started_at<=p_now)
       +(select count(*) from campaign_contacts x join campaigns c on c.id=x.campaign_id
-      where c.sender_account_id=s.id and c.status='running' and x.state='looked_up' and not x.paused)
+      where c.sender_account_id=s.id and c.status='running' and x.state='looked_up' and not x.paused
+      and c.started_at<=p_now)
       < greatest(s.daily_invite_limit,5))
   from sender_accounts s where s.id=p_sender;
 $$;

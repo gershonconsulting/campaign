@@ -57,6 +57,18 @@ test('v2 provider contract with a fake server', async (t) => {
         redirect_uri: redirect,
       });
     });
+    await t.test('reconnecting names the account; our own address is used when set', async () => {
+      response = { link: 'https://auth.example.test/session/fake' };
+      env.UNIPILE_AUTH_DOMAIN = 'auth.example.test';
+      await createAuthLink('2030-01-01T00:00:00Z', 'https://example.test/callback', account);
+      delete env.UNIPILE_AUTH_DOMAIN;
+      assert.deepEqual(last().body, {
+        account_id: account,
+        expires_on: '2030-01-01T00:00:00Z',
+        redirect_uri: 'https://example.test/callback',
+        domain: 'auth.example.test',
+      });
+    });
     await t.test('account verification is not account-prefixed', async () => {
       response = { id: account, provider: 'linkedin', status: 'running', is_locked: false };
       assert.deepEqual(await getAccount(account), response);

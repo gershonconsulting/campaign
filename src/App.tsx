@@ -7,14 +7,11 @@ import {
   Users,
   Inbox,
   UserRound,
-  BarChart3,
   Settings,
   Radio,
   Plus,
-  Bell,
   ChevronRight,
   MoreHorizontal,
-  Search,
   Pause,
   Play,
   Copy,
@@ -23,11 +20,8 @@ import {
   Star,
   Trash2,
   Check,
-  ShieldCheck,
   RefreshCw,
   ExternalLink,
-  Clock,
-  ArrowUpRight,
   MessageSquare,
   UserPlus,
   Eye,
@@ -52,11 +46,30 @@ import {
   stepLabels,
   safeLimits,
   maxLimits,
-  renderVariables,
 } from './model';
-import { loadData, saveData, isLocal, supabase, providerAction, workspaceName } from './store';
+import {
+  loadData,
+  saveData,
+  isLocal,
+  supabase,
+  providerAction,
+  workspaceName,
+  linkedInReady,
+  signInWithLinkedIn,
+} from './store';
+import { signInError } from './signin';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
-import { LiveCampaigns, LiveInbox, LiveSenders } from './LiveEngine';
+import { LiveSenders, useEngineLive } from './LiveEngine';
+import { connectStep } from './live';
+import {
+  CampaignResults,
+  CampaignResultsList,
+  Dashboard,
+  FollowUps,
+  ResultsProvider,
+  useResults,
+} from './Results';
+import { followUpStatus } from './results';
 import Sequence from './Sequence';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
@@ -75,12 +88,11 @@ const time = (v: string) =>
 const full = (p?: Person) =>
   p ? `${p.firstName} ${p.lastName}`.trim() || 'Unnamed prospect' : 'Unknown prospect';
 const navItems = [
-  ['overview', 'Overview', LayoutDashboard],
+  ['overview', 'Dashboard', LayoutDashboard],
   ['campaigns', 'Campaigns', Megaphone],
   ['contacts', 'Contacts', Users],
-  ['inbox', 'Inbox', Inbox],
+  ['inbox', 'Follow-ups', Inbox],
   ['senders', 'LinkedIn accounts', UserRound],
-  ['reports', 'Reports', BarChart3],
   ['settings', 'Settings', Settings],
 ] as const;
 export default function App() {
@@ -92,7 +104,6 @@ export default function App() {
     [toast, setToast] = useState(''),
     [importId, setImportId] = useState(''),
     [create, setCreate] = useState(false),
-    [notifications, setNotifications] = useState(false),
     [mobile, setMobile] = useState(false),
     [saving, setSaving] = useState(false),
     [workspace, setWorkspace] = useState('Workspace');
@@ -183,10 +194,10 @@ export default function App() {
         <h2>Unable to open workspace</h2>
         <p>{error}</p>
         <Button onClick={() => location.reload()}>Try again</Button>
+        {supabase && <Button onClick={() => supabase!.auth.signOut()}>Use another account</Button>}
       </div>
     );
   const selected = data.campaigns.find((c) => page === `campaigns/${c.id}`);
-  const unread = data.conversations.filter((c) => c.unread).length;
   const updateCampaign = (c: Campaign) =>
     change((d) => ({ ...d, campaigns: d.campaigns.map((x) => (x.id === c.id ? c : x)) }));
   /** Runs an engine action, then reloads what the server now holds. */
@@ -255,287 +266,254 @@ export default function App() {
   }
   const contentProps = { data, change, navigate, notify };
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${mobile ? 'open' : ''}`}>
-        <a href="#overview" className="brand">
-          <span className="brand-mark">
-            <Send size={23} />
-          </span>
-          <span>
-            Campaign<small>BY GERSHON.AI</small>
-          </span>
-        </a>
-        <div className="workspace-chip">
-          <span className="workspace-icon">{workspace.charAt(0).toUpperCase()}</span>
-          <span>
-            {workspace}
-            <small>Outreach workspace</small>
-          </span>
-        </div>
-        <div className="nav-label">WORKSPACE</div>
-        <nav>
-          {navItems.slice(0, 4).map(([key, label, Icon]) => (
-            <a
-              href={`#${key}`}
-              key={key}
-              className={page.split('/')[0] === key ? 'active' : ''}
-              onClick={() => setMobile(false)}
-            >
-              <Icon size={19} />
-              <span>{label}</span>
-              {key === 'inbox' && unread > 0 && <span className="nav-count">{unread}</span>}
-            </a>
-          ))}
-        </nav>
-        <div className="nav-label">MANAGE</div>
-        <nav>
-          {navItems.slice(4).map(([key, label, Icon]) => (
-            <a href={`#${key}`} key={key} className={page === key ? 'active' : ''}>
-              <Icon size={19} />
-              <span>{label}</span>
-            </a>
-          ))}
-        </nav>
-        <div className="radar-link">
-          <span className="radar-symbol">
-            <Radio size={22} />
-          </span>
-          <strong>Better prospects. Warmer starts.</strong>
-          <p>Bring your graded prospects straight from Radar.</p>
-          <a href="https://radar.gershon.ai" target="_blank" rel="noreferrer">
-            Open Radar <ExternalLink size={14} />
-          </a>
-        </div>
-        <div className="sidebar-foot">
-          <Avatar name="Gershon Consulting" small />
-          <span>
-            {workspace}
-            <small>{isLocal ? 'Local drafts' : 'Connected workspace'}</small>
-          </span>
-          {supabase && (
-            <button className="icon-btn" title="Sign out" onClick={() => supabase!.auth.signOut()}>
-              <LogOut size={17} />
-            </button>
-          )}
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <div className="row">
-            <button
-              className="icon-btn mobile-menu"
-              aria-label="Open navigation"
-              onClick={() => setMobile(!mobile)}
-            >
-              <Menu size={21} />
-            </button>
-            <span className="breadcrumb">
-              Workspace <ChevronRight size={14} />
-              <strong>
-                {selected ? 'Campaigns' : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
-              </strong>
-              {selected && (
-                <>
-                  <ChevronRight size={14} />
-                  <span className="crumb-name">{selected.name}</span>
-                </>
-              )}
+    <ResultsProvider>
+      <div className="app-shell">
+        <aside className={`sidebar ${mobile ? 'open' : ''}`}>
+          <a href="#overview" className="brand">
+            <span className="brand-mark">
+              <Send size={23} />
             </span>
-          </div>
-          <div className="row top-actions">
-            <span className="save-state">
-              {saving ? 'Saving…' : isLocal ? 'Saved locally' : 'Synced'}
-            </span>
-            <Badge tone={isLocal ? 'demo' : 'connected'}>
-              {isLocal ? 'Local drafts' : 'Connected workspace'}
-            </Badge>
-            <button
-              className="icon-btn notification-btn"
-              aria-label="Notifications"
-              onClick={() => setNotifications(true)}
-            >
-              <Bell size={19} />
-              {unread > 0 && <i />}
-            </button>
-            <Avatar name="Gershon Consulting" small />
-          </div>
-        </header>
-        {isLocal && (
-          <div className="demo-banner">
             <span>
-              <strong>Local drafts</strong> · Your drafts stay in this browser until you sign in.
+              Campaign<small>BY GERSHON.AI</small>
             </span>
-            <button onClick={() => navigate('settings')}>
-              Connection setup <ChevronRight size={14} />
-            </button>
+          </a>
+          <div className="workspace-chip">
+            <span className="workspace-icon">{workspace.charAt(0).toUpperCase()}</span>
+            <span>
+              {workspace}
+              <small>Outreach workspace</small>
+            </span>
           </div>
-        )}
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
+          <div className="nav-label">WORKSPACE</div>
+          <nav>
+            {navItems.slice(0, 4).map(([key, label, Icon]) => (
+              <a
+                href={`#${key}`}
+                key={key}
+                className={
+                  page.split('/')[0].replace('results', 'campaigns') === key ? 'active' : ''
+                }
+                onClick={() => setMobile(false)}
+              >
+                <Icon size={19} />
+                <span>{label}</span>
+                {key === 'inbox' && <FollowUpCount />}
+              </a>
+            ))}
+          </nav>
+          <div className="nav-label">MANAGE</div>
+          <nav>
+            {navItems.slice(4).map(([key, label, Icon]) => (
+              <a href={`#${key}`} key={key} className={page === key ? 'active' : ''}>
+                <Icon size={19} />
+                <span>{label}</span>
+              </a>
+            ))}
+          </nav>
+          <div className="radar-link">
+            <span className="radar-symbol">
+              <Radio size={22} />
+            </span>
+            <strong>Better prospects. Warmer starts.</strong>
+            <p>Bring your graded prospects straight from Radar.</p>
+            <a href="https://radar.gershon.ai" target="_blank" rel="noreferrer">
+              Open Radar <ExternalLink size={14} />
+            </a>
           </div>
-        )}
-        {data.settings.killSwitch && (
-          <div className="error-banner">
-            All sending is stopped. Resume from Settings when ready.
-          </div>
-        )}
-        <main>
-          {selected ? (
-            <CampaignDetail
-              {...contentProps}
-              campaign={selected}
-              onUpdate={updateCampaign}
-              onImport={() => setImportId(selected.id)}
-              onLifecycle={(status) => lifecycle(selected, status)}
-              onDuplicate={() => duplicate(selected)}
-              beforeRequest={() => pending.current}
-              onReload={async () => {
-                await pending.current;
-                const fresh = await loadData();
-                revision.current = fresh.revision;
-                latest.current = fresh.data;
-                setData(fresh.data);
-              }}
-            />
-          ) : page === 'overview' ? (
-            <Overview {...contentProps} onCreate={() => setCreate(true)} />
-          ) : page === 'campaigns' ? (
-            <Campaigns
-              {...contentProps}
-              onCreate={() => setCreate(true)}
-              onLifecycle={lifecycle}
-              onDuplicate={duplicate}
-              onImport={setImportId}
-            />
-          ) : page === 'contacts' ? (
-            <Contacts {...contentProps} />
-          ) : page === 'inbox' ? (
-            <InboxView {...contentProps} />
-          ) : page === 'senders' ? (
-            <Senders {...contentProps} />
-          ) : page === 'reports' ? (
-            <Reports {...contentProps} />
-          ) : page === 'settings' ? (
-            <SettingsView {...contentProps} />
-          ) : (
-            <Empty
-              title="Page not found"
-              description="Choose a page from the workspace navigation."
-            >
-              <Button onClick={() => navigate('overview')}>Open overview</Button>
-            </Empty>
-          )}
-        </main>
-        <footer className="main-footer">
-          Campaign by Gershon.AI <span>From prospect to conversation.</span>
-        </footer>
-      </div>
-      {toast && (
-        <div className="toast" role="status">
-          <Check size={18} />
-          {toast}
-          <button
-            className="icon-btn"
-            aria-label="Dismiss notification"
-            onClick={() => setToast('')}
-          >
-            ×
-          </button>
-        </div>
-      )}
-      {create && (
-        <CreateCampaign
-          data={data}
-          onClose={() => setCreate(false)}
-          onCreate={(c, client) => {
-            change((d) => ({
-              ...d,
-              clients: client ? [...d.clients, client] : d.clients,
-              campaigns: [...d.campaigns, c],
-            }));
-            setCreate(false);
-            navigate(`campaigns/${c.id}`);
-            setImportId(c.id);
-          }}
-        />
-      )}
-      {importId && data.campaigns.find((c) => c.id === importId) && (
-        <ImportDialog
-          data={data}
-          campaign={data.campaigns.find((c) => c.id === importId)!}
-          onClose={() => setImportId('')}
-          beforeRequest={() => pending.current}
-          onSaved={async () => {
-            await pending.current;
-            const fresh = await loadData();
-            revision.current = fresh.revision;
-            latest.current = fresh.data;
-            setData(fresh.data);
-            setImportId('');
-            notify('Prospect list saved.');
-          }}
-          onImport={(people, enrollments, source) => {
-            change((d) => ({
-              ...d,
-              people,
-              enrollments,
-              campaigns: d.campaigns.map((c) =>
-                c.id === importId
-                  ? { ...c, prospectLists: [...(c.prospectLists || []), source] }
-                  : c,
-              ),
-            }));
-            setImportId('');
-            notify('Prospects added to the campaign.');
-          }}
-        />
-      )}
-      {notifications && (
-        <Modal title="Notifications" onClose={() => setNotifications(false)}>
-          <div className="modal-body">
-            {data.conversations
-              .filter((c) => c.unread)
-              .map((c) => (
-                <button
-                  className="notification-item"
-                  key={c.id}
-                  onClick={() => {
-                    navigate('inbox');
-                    setNotifications(false);
-                  }}
-                >
-                  <Avatar name={full(data.people.find((p) => p.id === c.personId))} />
-                  <span>
-                    <strong>{full(data.people.find((p) => p.id === c.personId))} replied</strong>
-                    <small>{c.messages.at(-1)?.body.slice(0, 100)}</small>
-                  </span>
-                </button>
-              ))}
-            {!unread && (
-              <Empty
-                title="You’re all caught up"
-                description="New replies and account alerts will appear here."
-              />
+          <div className="sidebar-foot">
+            <Avatar name="Gershon Consulting" small />
+            <span>
+              {workspace}
+              <small>{isLocal ? 'Local drafts' : 'Connected workspace'}</small>
+            </span>
+            {supabase && (
+              <button
+                className="icon-btn"
+                title="Sign out"
+                onClick={() => supabase!.auth.signOut()}
+              >
+                <LogOut size={17} />
+              </button>
             )}
           </div>
-          <div className="modal-foot">
-            <Button
-              onClick={() => {
-                change((d) => ({
-                  ...d,
-                  conversations: d.conversations.map((c) => ({ ...c, unread: false })),
-                }));
-                setNotifications(false);
-              }}
+        </aside>
+        <div className="main-shell">
+          <header className="topbar">
+            <div className="row">
+              <button
+                className="icon-btn mobile-menu"
+                aria-label="Open navigation"
+                onClick={() => setMobile(!mobile)}
+              >
+                <Menu size={21} />
+              </button>
+              <span className="breadcrumb">
+                Workspace <ChevronRight size={14} />
+                <strong>
+                  {selected ? 'Campaigns' : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
+                </strong>
+                {selected && (
+                  <>
+                    <ChevronRight size={14} />
+                    <span className="crumb-name">{selected.name}</span>
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="row top-actions">
+              <span className="save-state">
+                {saving ? 'Saving…' : isLocal ? 'Saved locally' : 'Synced'}
+              </span>
+              <Badge tone={isLocal ? 'demo' : 'connected'}>
+                {isLocal ? 'Local drafts' : 'Connected workspace'}
+              </Badge>
+              <Avatar name="Gershon Consulting" small />
+            </div>
+          </header>
+          {isLocal && (
+            <div className="demo-banner">
+              <span>
+                <strong>Local drafts</strong> · Your drafts stay in this browser until you sign in.
+              </span>
+              <button onClick={() => navigate('settings')}>
+                Connection setup <ChevronRight size={14} />
+              </button>
+            </div>
+          )}
+          {error && (
+            <div className="error-banner" role="alert">
+              {error}
+            </div>
+          )}
+          {data.settings.killSwitch && (
+            <div className="error-banner">
+              Sending from Campaign is stopped. Resume it in Settings when ready.
+            </div>
+          )}
+          <main>
+            {selected ? (
+              <CampaignDetail
+                {...contentProps}
+                campaign={selected}
+                onUpdate={updateCampaign}
+                onImport={() => setImportId(selected.id)}
+                onLifecycle={(status) => lifecycle(selected, status)}
+                onDuplicate={() => duplicate(selected)}
+                beforeRequest={() => pending.current}
+                onReload={async () => {
+                  await pending.current;
+                  const fresh = await loadData();
+                  revision.current = fresh.revision;
+                  latest.current = fresh.data;
+                  setData(fresh.data);
+                }}
+              />
+            ) : ['overview', 'reports'].includes(page) ? (
+              <Dashboard navigate={navigate}>
+                <Button onClick={() => setCreate(true)} primary>
+                  <Plus size={17} />
+                  Create campaign
+                </Button>
+              </Dashboard>
+            ) : page.startsWith('results/') ? (
+              <CampaignResults key={page} id={page.slice(8)} />
+            ) : page === 'campaigns' ? (
+              <Campaigns
+                {...contentProps}
+                onCreate={() => setCreate(true)}
+                onLifecycle={lifecycle}
+                onDuplicate={duplicate}
+                onImport={setImportId}
+              />
+            ) : page === 'contacts' ? (
+              <Contacts {...contentProps} />
+            ) : page === 'inbox' ? (
+              <FollowUps />
+            ) : page === 'senders' ? (
+              <Senders {...contentProps} />
+            ) : page === 'settings' ? (
+              <SettingsView {...contentProps} />
+            ) : (
+              <Empty
+                title="Page not found"
+                description="Choose a page from the workspace navigation."
+              >
+                <Button onClick={() => navigate('overview')}>Open overview</Button>
+              </Empty>
+            )}
+          </main>
+          <footer className="main-footer">
+            Campaign by Gershon.AI <span>From prospect to conversation.</span>
+          </footer>
+        </div>
+        {toast && (
+          <div className="toast" role="status">
+            <Check size={18} />
+            {toast}
+            <button
+              className="icon-btn"
+              aria-label="Dismiss notification"
+              onClick={() => setToast('')}
             >
-              Mark all as read
-            </Button>
+              ×
+            </button>
           </div>
-        </Modal>
-      )}
-    </div>
+        )}
+        {create && (
+          <CreateCampaign
+            data={data}
+            onClose={() => setCreate(false)}
+            onCreate={(c, client) => {
+              change((d) => ({
+                ...d,
+                clients: client ? [...d.clients, client] : d.clients,
+                campaigns: [...d.campaigns, c],
+              }));
+              setCreate(false);
+              navigate(`campaigns/${c.id}`);
+              setImportId(c.id);
+            }}
+          />
+        )}
+        {importId && data.campaigns.find((c) => c.id === importId) && (
+          <ImportDialog
+            data={data}
+            campaign={data.campaigns.find((c) => c.id === importId)!}
+            onClose={() => setImportId('')}
+            beforeRequest={() => pending.current}
+            onSaved={async () => {
+              await pending.current;
+              const fresh = await loadData();
+              revision.current = fresh.revision;
+              latest.current = fresh.data;
+              setData(fresh.data);
+              setImportId('');
+              notify('Prospect list saved.');
+            }}
+            onImport={(people, enrollments, source) => {
+              change((d) => ({
+                ...d,
+                people,
+                enrollments,
+                campaigns: d.campaigns.map((c) =>
+                  c.id === importId
+                    ? { ...c, prospectLists: [...(c.prospectLists || []), source] }
+                    : c,
+                ),
+              }));
+              setImportId('');
+              notify('Prospects added to the campaign.');
+            }}
+          />
+        )}
+      </div>
+    </ResultsProvider>
   );
+}
+/** How many people replied and are still waiting for an answer. */
+function FollowUpCount() {
+  const count = useResults().people.filter((p) => followUpStatus(p) === 'todo').length;
+  return count ? <span className="nav-count">{count}</span> : null;
 }
 type Props = {
   data: Data;
@@ -715,154 +693,6 @@ function Funnel({
     </div>
   );
 }
-function Overview({ data, navigate, onCreate }: Props & { onCreate: () => void }) {
-  const [days, setDays] = useState('30');
-  const running = data.campaigns.filter((c) => c.status === 'Running').length;
-  return (
-    <>
-      <Heading
-        eyebrow="YOUR OUTREACH, AT A GLANCE"
-        title="Good things start with a conversation."
-        description="A clear view of your campaigns, connections, and next opportunities."
-      >
-        <Button onClick={onCreate} primary>
-          <Plus size={17} />
-          Create campaign
-        </Button>
-      </Heading>
-      <div className="overview-strip">
-        <div className="row">
-          <span className="live-indicator" />
-          <strong>
-            {running} active campaign{running !== 1 ? 's' : ''}
-          </strong>
-          <span className="muted">·</span>
-          <span>
-            {
-              data.enrollments.filter((e) => !['finished', 'replied', 'skipped'].includes(e.state))
-                .length
-            }{' '}
-            prospects in sequence
-          </span>
-        </div>
-        <Select
-          label="Reporting period"
-          value={days}
-          onChange={setDays}
-          options={[
-            { value: '7', label: 'Last 7 days' },
-            { value: '14', label: 'Last 14 days' },
-            { value: '30', label: 'Last 30 days' },
-          ]}
-        />
-      </div>
-      <Stats data={data} days={Number(days)} />
-      <div className="dashboard-grid">
-        <Panel
-          title="Outreach activity"
-          action={<span className="muted">{Number(days)} days</span>}
-        >
-          <ActivityChart data={data} days={Number(days)} />
-        </Panel>
-        <Panel title="LinkedIn senders" action={<ShieldCheck size={19} color="#15803d" />}>
-          {data.senders.map((s) => (
-            <div className="health-card" key={s.id}>
-              <div className="row">
-                <Avatar name={s.name} />
-                <div>
-                  <strong>{s.name}</strong>
-                  <small>{s.accountType}</small>
-                </div>
-                <Badge tone={s.status === 'Connected' ? 'connected' : 'paused'}>{s.status}</Badge>
-              </div>
-              <p>
-                {s.status === 'Connected'
-                  ? `Daily invitation limit: ${s.limits.invite}. Sending follows working hours.`
-                  : 'Reconnect this sender to resume outreach.'}
-              </p>
-            </div>
-          ))}
-          {!data.senders.length && (
-            <Empty title="Connect a sender" description="Add your LinkedIn account to begin." />
-          )}
-          <Button className="full-width" onClick={() => navigate('senders')}>
-            Manage LinkedIn accounts
-          </Button>
-        </Panel>
-        <Panel
-          title="Your campaigns"
-          action={
-            <button className="text-btn" onClick={() => navigate('campaigns')}>
-              View all <ArrowUpRight size={15} />
-            </button>
-          }
-        >
-          <div className="mini-campaigns">
-            {data.campaigns
-              .filter((c) => c.status !== 'Archived')
-              .slice(0, 4)
-              .map((c) => {
-                const m = metrics(data, c.id, Number(days));
-                return (
-                  <button key={c.id} onClick={() => navigate(`campaigns/${c.id}`)}>
-                    <span className="campaign-icon">
-                      <Megaphone size={18} />
-                    </span>
-                    <span className="grow">
-                      <strong>{c.name}</strong>
-                      <small>
-                        {data.enrollments.filter((e) => e.campaignId === c.id).length} prospects ·{' '}
-                        {m.replyRate}% reply rate
-                      </small>
-                    </span>
-                    <Badge>{c.status}</Badge>
-                    <ChevronRight size={17} />
-                  </button>
-                );
-              })}
-          </div>
-        </Panel>
-        <Panel title="Conversion funnel">
-          <Funnel data={data} days={Number(days)} />
-        </Panel>
-        <Panel title="Recent activity" action={<Badge>Campaign activity</Badge>}>
-          <ActivityList
-            data={data}
-            items={data.activities
-              .slice()
-              .sort((a, b) => b.at.localeCompare(a.at))
-              .slice(0, 5)}
-          />
-        </Panel>
-        <Panel
-          title="Replies to answer"
-          action={
-            <Badge tone="grade">{data.conversations.filter((c) => c.unread).length} unread</Badge>
-          }
-        >
-          <div className="reply-preview">
-            {data.conversations
-              .filter((c) => c.unread)
-              .slice(0, 3)
-              .map((c) => (
-                <button key={c.id} onClick={() => navigate('inbox')}>
-                  <Avatar name={full(data.people.find((p) => p.id === c.personId))} />
-                  <span>
-                    <strong>{full(data.people.find((p) => p.id === c.personId))}</strong>
-                    <small>{c.messages.at(-1)?.body}</small>
-                  </span>
-                  <ChevronRight size={16} />
-                </button>
-              ))}
-          </div>
-          <Button className="full-width" onClick={() => navigate('inbox')}>
-            Open inbox
-          </Button>
-        </Panel>
-      </div>
-    </>
-  );
-}
 function ActivityList({ data, items }: { data: Data; items: Data['activities'] }) {
   return (
     <div className="activity-list">
@@ -909,6 +739,7 @@ function Campaigns({
   const [search, setSearch] = useState(''),
     [filter, setFilter] = useState('All'),
     [menu, setMenu] = useState('');
+  const drafts = data.campaigns;
   const list = data.campaigns.filter(
     (c) =>
       (filter === 'All' ? c.status !== 'Archived' : c.status === filter) &&
@@ -926,192 +757,202 @@ function Campaigns({
           Create campaign
         </Button>
       </Heading>
-      <LiveCampaigns />
-      <div className="tabs status-tabs">
-        {['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'].map((s) => (
-          <button className={filter === s ? 'active' : ''} key={s} onClick={() => setFilter(s)}>
-            {s === 'Running' ? 'Active' : s}
-            <span>
-              {
-                data.campaigns.filter((c) =>
-                  s === 'All' ? c.status !== 'Archived' : c.status === s,
-                ).length
-              }
-            </span>
-          </button>
-        ))}
-      </div>
-      <Panel className="table-panel">
-        <div className="table-toolbar">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search campaigns…" />
-          <span className="muted">{list.length} campaigns</span>
-        </div>
-        <div className="table-wrap">
-          <table className="campaign-table">
-            <thead>
-              <tr>
-                <th>Campaign</th>
-                <th>Status</th>
-                <th>Progress</th>
-                <th>Invitations</th>
-                <th>Reply rate</th>
-                <th>Created</th>
-                <th>
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((c) => {
-                const en = data.enrollments.filter((e) => e.campaignId === c.id),
-                  done = en.filter((e) =>
-                    ['finished', 'replied', 'skipped'].includes(e.state),
-                  ).length,
-                  m = metrics(data, c.id, 36500);
-                return (
-                  <tr key={c.id}>
-                    <td>
-                      <button
-                        className="campaign-name"
-                        onClick={() => navigate(`campaigns/${c.id}`)}
-                      >
-                        <span className="campaign-icon">
-                          <Megaphone size={19} />
-                        </span>
-                        <span>
-                          <strong>
-                            {c.name}
-                            {c.priority && <Star size={12} fill="currentColor" />}
-                          </strong>
-                          <small>
-                            {data.clients.find((x) => x.id === c.clientId)?.name} ·{' '}
-                            {data.senders.find((s) => s.id === c.senderId)?.name || 'No sender'}
-                          </small>
-                        </span>
-                      </button>
-                    </td>
-                    <td>
-                      <Badge>{c.status}</Badge>
-                    </td>
-                    <td>
-                      <div className="progress">
-                        <i style={{ width: `${(done / Math.max(en.length, 1)) * 100}%` }} />
-                      </div>
-                      <small>
-                        {done} / {en.length} prospects
-                      </small>
-                    </td>
-                    <td>
-                      <strong>{m.invited}</strong>
-                      <small>{m.acceptance}% accepted</small>
-                    </td>
-                    <td>
-                      <strong>{m.replyRate}%</strong>
-                      <small>{m.replies} replies</small>
-                    </td>
-                    <td>{date(c.createdAt)}</td>
-                    <td className="menu-cell">
-                      <button
-                        className="icon-btn"
-                        aria-label={`Actions for ${c.name}`}
-                        onClick={() => setMenu(menu === c.id ? '' : c.id)}
-                      >
-                        <MoreHorizontal size={20} />
-                      </button>
-                      {menu === c.id && (
-                        <>
-                          <button
-                            className="menu-dismiss"
-                            aria-label="Close menu"
-                            onClick={() => setMenu('')}
-                          />
-                          <div className="dropdown-menu">
-                            {[
-                              {
-                                label: 'Open campaign',
-                                icon: Eye,
-                                action: () => navigate(`campaigns/${c.id}`),
-                              },
-                              {
-                                label: c.status === 'Running' ? 'Pause campaign' : 'Start / resume',
-                                icon: c.status === 'Running' ? Pause : Play,
-                                action: () =>
-                                  onLifecycle(c, c.status === 'Running' ? 'Paused' : 'Running'),
-                              },
-                              {
-                                label: c.priority ? 'Remove priority' : 'Set as priority',
-                                icon: Star,
-                                action: () =>
-                                  change((d) => ({
-                                    ...d,
-                                    campaigns: d.campaigns.map((x) =>
-                                      x.id === c.id ? { ...x, priority: !x.priority } : x,
-                                    ),
-                                  })),
-                              },
-                              { label: 'Add prospects', icon: Plus, action: () => onImport(c.id) },
-                              { label: 'Duplicate', icon: Copy, action: () => onDuplicate(c) },
-                              {
-                                label: 'Export prospects',
-                                icon: Download,
-                                action: () => exportContacts(data, c.id),
-                              },
-                              {
-                                label: 'Archive campaign',
-                                icon: Archive,
-                                action: () => onLifecycle(c, 'Archived'),
-                              },
-                              ...(c.status === 'Draft'
-                                ? [
-                                    {
-                                      label: 'Delete draft',
-                                      icon: Trash2,
-                                      action: () => {
-                                        change((d) => ({
-                                          ...d,
-                                          campaigns: d.campaigns.filter((x) => x.id !== c.id),
-                                          enrollments: d.enrollments.filter(
-                                            (e) => e.campaignId !== c.id,
-                                          ),
-                                        }));
-                                        notify('Draft deleted.');
-                                      },
-                                    },
-                                  ]
-                                : []),
-                            ].map((item) => (
-                              <button
-                                key={item.label}
-                                onClick={() => {
-                                  item.action();
-                                  setMenu('');
-                                }}
-                              >
-                                <item.icon size={15} />
-                                {item.label}
-                              </button>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </td>
+      <CampaignResultsList navigate={navigate} />
+      {!!drafts.length && (
+        <>
+          <h2 className="drafts-title">Drafts and campaigns built in this app</h2>
+          <div className="tabs status-tabs">
+            {['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'].map((s) => (
+              <button className={filter === s ? 'active' : ''} key={s} onClick={() => setFilter(s)}>
+                {s === 'Running' ? 'Active' : s}
+                <span>
+                  {
+                    data.campaigns.filter((c) =>
+                      s === 'All' ? c.status !== 'Archived' : c.status === s,
+                    ).length
+                  }
+                </span>
+              </button>
+            ))}
+          </div>
+          <Panel className="table-panel">
+            <div className="table-toolbar">
+              <SearchBox value={search} onChange={setSearch} placeholder="Search campaigns…" />
+              <span className="muted">{list.length} campaigns</span>
+            </div>
+            <div className="table-wrap">
+              <table className="campaign-table">
+                <thead>
+                  <tr>
+                    <th>Campaign</th>
+                    <th>Status</th>
+                    <th>Progress</th>
+                    <th>Invitations</th>
+                    <th>Reply rate</th>
+                    <th>Created</th>
+                    <th>
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {!list.length && (
-          <Empty
-            title="No campaigns here yet"
-            description="Create your first sequence, then bring in prospects from Radar."
-          >
-            <Button primary onClick={onCreate}>
-              Create campaign
-            </Button>
-          </Empty>
-        )}
-      </Panel>
+                </thead>
+                <tbody>
+                  {list.map((c) => {
+                    const en = data.enrollments.filter((e) => e.campaignId === c.id),
+                      done = en.filter((e) =>
+                        ['finished', 'replied', 'skipped'].includes(e.state),
+                      ).length,
+                      m = metrics(data, c.id, 36500);
+                    return (
+                      <tr key={c.id}>
+                        <td>
+                          <button
+                            className="campaign-name"
+                            onClick={() => navigate(`campaigns/${c.id}`)}
+                          >
+                            <span className="campaign-icon">
+                              <Megaphone size={19} />
+                            </span>
+                            <span>
+                              <strong>
+                                {c.name}
+                                {c.priority && <Star size={12} fill="currentColor" />}
+                              </strong>
+                              <small>
+                                {data.clients.find((x) => x.id === c.clientId)?.name} ·{' '}
+                                {data.senders.find((s) => s.id === c.senderId)?.name || 'No sender'}
+                              </small>
+                            </span>
+                          </button>
+                        </td>
+                        <td>
+                          <Badge>{c.status}</Badge>
+                        </td>
+                        <td>
+                          <div className="progress">
+                            <i style={{ width: `${(done / Math.max(en.length, 1)) * 100}%` }} />
+                          </div>
+                          <small>
+                            {done} / {en.length} prospects
+                          </small>
+                        </td>
+                        <td>
+                          <strong>{m.invited}</strong>
+                          <small>{m.acceptance}% accepted</small>
+                        </td>
+                        <td>
+                          <strong>{m.replyRate}%</strong>
+                          <small>{m.replies} replies</small>
+                        </td>
+                        <td>{date(c.createdAt)}</td>
+                        <td className="menu-cell">
+                          <button
+                            className="icon-btn"
+                            aria-label={`Actions for ${c.name}`}
+                            onClick={() => setMenu(menu === c.id ? '' : c.id)}
+                          >
+                            <MoreHorizontal size={20} />
+                          </button>
+                          {menu === c.id && (
+                            <>
+                              <button
+                                className="menu-dismiss"
+                                aria-label="Close menu"
+                                onClick={() => setMenu('')}
+                              />
+                              <div className="dropdown-menu">
+                                {[
+                                  {
+                                    label: 'Open campaign',
+                                    icon: Eye,
+                                    action: () => navigate(`campaigns/${c.id}`),
+                                  },
+                                  {
+                                    label:
+                                      c.status === 'Running' ? 'Pause campaign' : 'Start / resume',
+                                    icon: c.status === 'Running' ? Pause : Play,
+                                    action: () =>
+                                      onLifecycle(c, c.status === 'Running' ? 'Paused' : 'Running'),
+                                  },
+                                  {
+                                    label: c.priority ? 'Remove priority' : 'Set as priority',
+                                    icon: Star,
+                                    action: () =>
+                                      change((d) => ({
+                                        ...d,
+                                        campaigns: d.campaigns.map((x) =>
+                                          x.id === c.id ? { ...x, priority: !x.priority } : x,
+                                        ),
+                                      })),
+                                  },
+                                  {
+                                    label: 'Add prospects',
+                                    icon: Plus,
+                                    action: () => onImport(c.id),
+                                  },
+                                  { label: 'Duplicate', icon: Copy, action: () => onDuplicate(c) },
+                                  {
+                                    label: 'Export prospects',
+                                    icon: Download,
+                                    action: () => exportContacts(data, c.id),
+                                  },
+                                  {
+                                    label: 'Archive campaign',
+                                    icon: Archive,
+                                    action: () => onLifecycle(c, 'Archived'),
+                                  },
+                                  ...(c.status === 'Draft'
+                                    ? [
+                                        {
+                                          label: 'Delete draft',
+                                          icon: Trash2,
+                                          action: () => {
+                                            change((d) => ({
+                                              ...d,
+                                              campaigns: d.campaigns.filter((x) => x.id !== c.id),
+                                              enrollments: d.enrollments.filter(
+                                                (e) => e.campaignId !== c.id,
+                                              ),
+                                            }));
+                                            notify('Draft deleted.');
+                                          },
+                                        },
+                                      ]
+                                    : []),
+                                ].map((item) => (
+                                  <button
+                                    key={item.label}
+                                    onClick={() => {
+                                      item.action();
+                                      setMenu('');
+                                    }}
+                                  >
+                                    <item.icon size={15} />
+                                    {item.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {!list.length && (
+              <Empty
+                title="No campaigns here yet"
+                description="Create your first sequence, then bring in prospects from Radar."
+              >
+                <Button primary onClick={onCreate}>
+                  Create campaign
+                </Button>
+              </Empty>
+            )}
+          </Panel>
+        </>
+      )}
     </>
   );
 }
@@ -1864,269 +1705,28 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
     </>
   );
 }
-function InboxView({ data, change, notify }: Props) {
-  const [filter, setFilter] = useState('All'),
-    [search, setSearch] = useState(''),
-    [selected, setSelected] = useState(data.conversations[0]?.id || ''),
-    [reply, setReply] = useState(''),
-    [busy, setBusy] = useState(false);
-  const conversations = data.conversations.filter((c) => {
-    const p = data.people.find((p) => p.id === c.personId);
-    return (
-      `${full(p)} ${p?.company}`.toLowerCase().includes(search.toLowerCase()) &&
-      (filter === 'All' ||
-        (filter === 'Unread' && c.unread) ||
-        (filter === 'Starred' && c.starred) ||
-        (filter === 'Needs reply' && c.messages.at(-1)?.direction === 'in'))
-    );
-  });
-  const c = data.conversations.find((c) => c.id === selected),
-    p = data.people.find((p) => p.id === c?.personId);
-  const update = (patch: Partial<Data['conversations'][number]>) =>
-    change((d) => ({
-      ...d,
-      conversations: d.conversations.map((x) => (x.id === c?.id ? { ...x, ...patch } : x)),
-    }));
-  async function sendReply() {
-    if (!c || !reply.trim()) return;
-    setBusy(true);
-    try {
-      await providerAction('reply', { conversationId: c.id, body: reply });
-      notify('Message sent.');
-      setReply('');
-    } catch (e) {
-      notify((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <>
-      <Heading title="Inbox" description="One place for the conversations your outreach starts." />
-      <LiveInbox />
-      <div className="inbox-layout">
-        <div className="conversation-list">
-          <div className="inbox-search">
-            <SearchBox value={search} onChange={setSearch} placeholder="Search conversations…" />
-            <Select
-              label="Conversation filter"
-              value={filter}
-              onChange={setFilter}
-              options={['All', 'Unread', 'Needs reply', 'Starred'].map((v) => ({
-                value: v,
-                label: v,
-              }))}
-            />
-          </div>
-          {conversations.map((thread) => {
-            const person = data.people.find((p) => p.id === thread.personId);
-            return (
-              <button
-                className={`conversation-item ${selected === thread.id ? 'active' : ''}`}
-                key={thread.id}
-                onClick={() => {
-                  setSelected(thread.id);
-                  setReply('');
-                  change((d) => ({
-                    ...d,
-                    conversations: d.conversations.map((x) =>
-                      x.id === thread.id ? { ...x, unread: false } : x,
-                    ),
-                  }));
-                }}
-              >
-                <Avatar name={full(person)} />
-                <span className="grow">
-                  <span className="row spread">
-                    <strong>{full(person)}</strong>
-                    <small>{date(thread.messages.at(-1)?.at || '')}</small>
-                  </span>
-                  <small>{person?.company}</small>
-                  <p>{thread.messages.at(-1)?.body}</p>
-                  {thread.tags.length > 0 && <Badge tone="tag">{thread.tags[0]}</Badge>}
-                </span>
-                {thread.unread && <i className="unread-dot" />}
-              </button>
-            );
-          })}
-          {!conversations.length && (
-            <Empty title="No conversations" description="Try a different filter." />
-          )}
-        </div>
-        {c && p ? (
-          <>
-            <div className="thread">
-              <div className="thread-head">
-                <div className="row">
-                  <Avatar name={full(p)} />
-                  <span>
-                    <strong>{full(p)}</strong>
-                    <small>
-                      {p.title} · {p.company}
-                    </small>
-                  </span>
-                </div>
-                <div className="row">
-                  <button
-                    className={`icon-btn ${c.starred ? 'starred' : ''}`}
-                    aria-label={c.starred ? 'Unstar conversation' : 'Star conversation'}
-                    onClick={() => update({ starred: !c.starred })}
-                  >
-                    <Star size={19} fill={c.starred ? 'currentColor' : 'none'} />
-                  </button>
-                  <button
-                    className="icon-btn"
-                    aria-label="Mark unread"
-                    onClick={() => update({ unread: true })}
-                  >
-                    <Mail size={19} />
-                  </button>
-                </div>
-              </div>
-              <div className="messages">
-                <div className="thread-date">
-                  {data.campaigns.find((x) => x.id === c.campaignId)?.name}
-                </div>
-                {c.messages.map((m) => (
-                  <div className={`message ${m.direction}`} key={m.id}>
-                    <div>{m.body}</div>
-                    <time>{time(m.at)}</time>
-                  </div>
-                ))}
-              </div>
-              <form
-                className="reply-composer"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  sendReply();
-                }}
-              >
-                <textarea
-                  aria-label="Reply message"
-                  value={reply}
-                  onChange={(e) => setReply(e.target.value)}
-                  placeholder={`Reply to ${p.firstName || 'this prospect'}…`}
-                  maxLength={4000}
-                  rows={3}
-                />
-                <div className="row spread">
-                  <Select
-                    label="Insert snippet"
-                    value=""
-                    onChange={(v) => {
-                      const s = data.snippets.find((x) => x.id === v);
-                      if (s)
-                        setReply(
-                          renderVariables(
-                            s.body,
-                            p,
-                            data.senders.find((s) => s.id === c.senderId),
-                          ).text,
-                        );
-                    }}
-                    options={[
-                      { value: '', label: 'Insert snippet' },
-                      ...data.snippets.map((s) => ({ value: s.id, label: s.title })),
-                    ]}
-                  />
-                  <Button primary type="submit" disabled={!reply.trim() || busy}>
-                    <Send size={15} />
-                    {busy ? 'Sending…' : 'Send reply'}
-                  </Button>
-                </div>
-              </form>
-            </div>
-            <div className="contact-rail">
-              <Avatar name={full(p)} />
-              <h3>{full(p)}</h3>
-              <p>
-                {p.title}
-                <br />
-                {p.company}
-              </p>
-              <a href={p.linkedinUrl} target="_blank" rel="noreferrer" className="profile-link">
-                LinkedIn profile <ExternalLink size={14} />
-              </a>
-              <hr />
-              <Field label="Lead tag">
-                <Select
-                  value={c.tags[0] || ''}
-                  onChange={(value) => {
-                    update({ tags: value ? [value] : [] });
-                    notify(value ? `Tagged as ${value}.` : 'Tag removed.');
-                  }}
-                  options={[
-                    { value: '', label: 'No tag' },
-                    ...[
-                      'Interested',
-                      'Not now',
-                      'Not interested',
-                      'Meeting booked',
-                      'Wrong person',
-                    ].map((v) => ({ value: v, label: v })),
-                  ]}
-                />
-              </Field>
-              <div className="notice subtle">
-                <ShieldCheck size={17} />A reply stops the automated sequence.
-              </div>
-              <Button
-                className="full-width"
-                onClick={() => {
-                  change((d) => ({
-                    ...d,
-                    enrollments: d.enrollments.map((e) =>
-                      e.personId === p.id ? { ...e, state: 'finished', nextAt: '' } : e,
-                    ),
-                  }));
-                  notify('Sequence stopped.');
-                }}
-              >
-                <StopCircle size={15} />
-                Stop sequence
-              </Button>
-              <Button
-                className="full-width"
-                onClick={() => {
-                  change((d) => ({
-                    ...d,
-                    blacklist: [
-                      ...d.blacklist,
-                      {
-                        id: uid(),
-                        clientId: d.campaigns.find((x) => x.id === c.campaignId)?.clientId || '',
-                        kind: 'profile',
-                        value: p.linkedinUrl,
-                      },
-                    ],
-                    enrollments: d.enrollments.map((e) =>
-                      e.personId === p.id
-                        ? { ...e, state: 'skipped', skipReason: 'Blacklisted', nextAt: '' }
-                        : e,
-                    ),
-                  }));
-                  notify('Prospect blacklisted and sequences stopped.');
-                }}
-              >
-                Blacklist prospect
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Empty title="Choose a conversation" description="Your campaign replies appear here." />
-        )}
-      </div>
-    </>
-  );
-}
 function Senders({ data, change, notify }: Props) {
   const [editing, setEditing] = useState<Sender | null>(null),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    { live, error, reload } = useEngineLive();
+  // Unknown while loading: show nothing rather than a step that may not be needed.
+  const step =
+    live === undefined
+      ? 'connected'
+      : live
+        ? connectStep(live.senders)
+        : data.senders.some((s) => s.providerId)
+          ? 'connected'
+          : 'connect';
   async function connect() {
     setBusy(true);
     try {
       const result = await providerAction('connect-sender', {});
       if (result.url) location.assign(result.url);
+      else if (result.connected) {
+        notify('Your LinkedIn account is already connected.');
+        reload();
+      }
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -2139,52 +1739,72 @@ function Senders({ data, change, notify }: Props) {
         title="LinkedIn accounts"
         description="Manage your senders, working hours, and daily sending limits."
       >
-        <Button primary onClick={connect} disabled={busy}>
-          <Plus size={16} />
-          {busy ? 'Connecting…' : 'Connect LinkedIn account'}
-        </Button>
+        {step !== 'connected' && (
+          <Button primary onClick={connect} disabled={busy}>
+            {step === 'reconnect' ? <RefreshCw size={16} /> : <Plus size={16} />}
+            {busy
+              ? 'Connecting…'
+              : step === 'reconnect'
+                ? 'Reconnect LinkedIn account'
+                : 'Connect LinkedIn account'}
+          </Button>
+        )}
       </Heading>
-      <LiveSenders />
+      <LiveSenders
+        live={live}
+        error={error}
+        stopped={data.settings.killSwitch}
+        onAdjust={(live) => {
+          const own = data.senders.find((s) => s.id === live.id);
+          if (!own) return notify('Reconnect this LinkedIn account to change its limits.');
+          setEditing({
+            ...own,
+            limits: { ...own.limits, invite: live.invite_limit, message: live.message_limit },
+          });
+        }}
+      />
       {!data.senders.length && (
         <Empty
           title="No sender assigned"
           description="Connect your LinkedIn account to assign a sender to your campaign."
         />
       )}
-      <div className="sender-grid">
-        {data.senders.map((s) => (
-          <Panel key={s.id}>
-            <div className="row spread">
-              <div className="row">
-                <Avatar name={s.name} />
-                <span>
-                  <h3>{s.name}</h3>
-                  <small>{s.accountType}</small>
-                </span>
-              </div>
-              <Badge>{s.status}</Badge>
-            </div>
-            <div className="sender-limits">
-              {Object.entries(s.limits).map(([key, value]) => (
-                <div key={key}>
-                  <span>{stepLabels[key as keyof typeof stepLabels]}</span>
-                  <strong>
-                    {value}
-                    <small>/day</small>
-                  </strong>
+      {isLocal && (
+        <div className="sender-grid">
+          {data.senders.map((s) => (
+            <Panel key={s.id}>
+              <div className="row spread">
+                <div className="row">
+                  <Avatar name={s.name} />
+                  <span>
+                    <h3>{s.name}</h3>
+                    <small>{s.accountType}</small>
+                  </span>
                 </div>
-              ))}
-            </div>
-            <div className="row spread">
-              <small>{s.timezone}</small>
-              <Button onClick={() => setEditing(structuredClone(s))}>
-                <SlidersHorizontal size={15} />
-                Adjust limits
-              </Button>
-            </div>
-          </Panel>
-        ))}
-      </div>
+                <Badge>{s.status}</Badge>
+              </div>
+              <div className="sender-limits">
+                {Object.entries(s.limits).map(([key, value]) => (
+                  <div key={key}>
+                    <span>{stepLabels[key as keyof typeof stepLabels]}</span>
+                    <strong>
+                      {value}
+                      <small>/day</small>
+                    </strong>
+                  </div>
+                ))}
+              </div>
+              <div className="row spread">
+                <small>{s.timezone}</small>
+                <Button onClick={() => setEditing(structuredClone(s))}>
+                  <SlidersHorizontal size={15} />
+                  Adjust limits
+                </Button>
+              </div>
+            </Panel>
+          ))}
+        </div>
+      )}
       {editing && (
         <Modal title={`${editing.name} · Daily limits`} onClose={() => setEditing(null)}>
           <form
@@ -2203,34 +1823,47 @@ function Senders({ data, change, notify }: Props) {
                 These limits are shared across the sender’s campaigns. A daily limit does not
                 guarantee protection from account restrictions.
               </p>
-              {Object.entries(editing.limits).map(([key, value]) => (
-                <div className="limit-field" key={key}>
-                  <div className="row spread">
-                    <strong>{stepLabels[key as keyof typeof stepLabels]}</strong>
-                    <Badge tone={value <= safeLimits[key] ? 'connected' : 'paused'}>
-                      {value}/day
-                    </Badge>
+              {Object.entries(editing.limits)
+                .filter(([key]) => ['invite', 'message'].includes(key))
+                .map(([key, value]) => (
+                  <div className="limit-field" key={key}>
+                    <div className="row spread">
+                      <strong>{stepLabels[key as keyof typeof stepLabels]}</strong>
+                      <Badge tone={value <= safeLimits[key] ? 'connected' : 'paused'}>
+                        {value}/day
+                      </Badge>
+                    </div>
+                    <input
+                      aria-label={stepLabels[key as keyof typeof stepLabels]}
+                      type="range"
+                      min="1"
+                      max={maxLimits[key]}
+                      value={value}
+                      onChange={(e) =>
+                        setEditing({
+                          ...editing,
+                          limits: { ...editing.limits, [key]: Number(e.target.value) },
+                        })
+                      }
+                    />
+                    <div className="row spread">
+                      <small>Conservative default: {safeLimits[key]}</small>
+                      <small>Maximum: {maxLimits[key]}</small>
+                    </div>
                   </div>
-                  <input
-                    aria-label={stepLabels[key as keyof typeof stepLabels]}
-                    type="range"
-                    min="1"
-                    max={maxLimits[key]}
-                    value={value}
-                    onChange={(e) =>
-                      setEditing({
-                        ...editing,
-                        limits: { ...editing.limits, [key]: Number(e.target.value) },
-                      })
-                    }
-                  />
-                  <div className="row spread">
-                    <small>Conservative default: {safeLimits[key]}</small>
-                    <small>Maximum: {maxLimits[key]}</small>
-                  </div>
-                </div>
-              ))}
-              <Button onClick={() => setEditing({ ...editing, limits: { ...safeLimits } })}>
+                ))}
+              <Button
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    limits: {
+                      ...editing.limits,
+                      invite: safeLimits.invite,
+                      message: safeLimits.message,
+                    },
+                  })
+                }
+              >
                 <RefreshCw size={15} />
                 Reset to conservative limits
               </Button>
@@ -2244,103 +1877,6 @@ function Senders({ data, change, notify }: Props) {
           </form>
         </Modal>
       )}
-    </>
-  );
-}
-function Reports({ data }: Props) {
-  const [days, setDays] = useState('30'),
-    [client, setClient] = useState('');
-  const list = data.campaigns.filter((c) => !client || c.clientId === client);
-  return (
-    <>
-      <Heading
-        title="Reports"
-        description="Understand what’s working, across every client and campaign."
-      >
-        <Button onClick={() => window.print()}>
-          <Download size={16} />
-          Print / Save PDF
-        </Button>
-        <Button
-          primary
-          onClick={() =>
-            exportCsv(
-              'campaign-report.csv',
-              list.map((c) => ({
-                campaign: c.name,
-                status: c.status,
-                ...metrics(data, c.id, Number(days)),
-              })),
-            )
-          }
-        >
-          <Download size={16} />
-          Export CSV
-        </Button>
-      </Heading>
-      <div className="report-filters">
-        <Select
-          label="Report client"
-          value={client}
-          onChange={setClient}
-          options={[
-            { value: '', label: 'All clients' },
-            ...data.clients.map((c) => ({ value: c.id, label: c.name })),
-          ]}
-        />
-        <Select
-          label="Report period"
-          value={days}
-          onChange={setDays}
-          options={['7', '14', '30', '90'].map((v) => ({ value: v, label: `Last ${v} days` }))}
-        />
-      </div>
-      <Stats data={data} days={Number(days)} clientId={client} />
-      <div className="dashboard-grid">
-        <Panel title="Outreach activity">
-          <ActivityChart data={data} days={Math.min(30, Number(days))} clientId={client} />
-        </Panel>
-        <Panel title="Conversion funnel">
-          <Funnel data={data} days={Number(days)} clientId={client} />
-        </Panel>
-      </div>
-      <Panel title="Campaign performance">
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Campaign</th>
-                <th>Invitations</th>
-                <th>Accepted</th>
-                <th>Acceptance rate</th>
-                <th>Messages</th>
-                <th>Replies</th>
-                <th>Reply rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((c) => {
-                const m = metrics(data, c.id, Number(days));
-                return (
-                  <tr key={c.id}>
-                    <td>{c.name}</td>
-                    {[
-                      m.invited,
-                      m.accepted,
-                      `${m.acceptance}%`,
-                      m.messages,
-                      m.replies,
-                      `${m.replyRate}%`,
-                    ].map((v, i) => (
-                      <td key={i}>{v}</td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
     </>
   );
 }
@@ -2674,11 +2210,10 @@ function SettingsView({ data, change, notify }: Props) {
     </>
   );
 }
-// Google sign-in shows only once the Google provider is configured in Supabase Auth.
-const googleSignIn =
-  (import.meta as ImportMeta & { env: Record<string, string> }).env.VITE_GOOGLE_SIGNIN === '1';
+// Read once at load: the auth client clears the address after handling it.
+const returnedError = signInError(location.search, location.hash);
 function Guest() {
-  const [signIn, setSignIn] = useState(location.hash === '#signin');
+  const [signIn, setSignIn] = useState(location.hash === '#signin' || !!returnedError);
   return signIn ? (
     <SignIn onBack={() => setSignIn(false)} />
   ) : (
@@ -2692,8 +2227,12 @@ function Guest() {
 }
 function SignIn({ onBack }: { onBack: () => void }) {
   const [email, setEmail] = useState(''),
-    [message, setMessage] = useState(''),
+    [message, setMessage] = useState(returnedError),
+    [linkedIn, setLinkedIn] = useState(false),
     [busy, setBusy] = useState(false);
+  useEffect(() => {
+    linkedInReady().then(setLinkedIn);
+  }, []);
   return (
     <div className="signin">
       <div className="signin-box">
@@ -2703,22 +2242,26 @@ function SignIn({ onBack }: { onBack: () => void }) {
         <div className="eyebrow">GERSHON.AI</div>
         <h1>Welcome to Campaign</h1>
         <p>Turn the right prospects into your next conversations.</p>
-        {googleSignIn && (
-          <Button
-            primary
-            className="full-width"
-            onClick={async () => {
-              const { error } = await supabase!.auth.signInWithOAuth({
-                provider: 'google',
-                options: { redirectTo: location.origin },
-              });
-              if (error) setMessage(error.message);
-            }}
-          >
-            Continue with Google
-          </Button>
+        {linkedIn && (
+          <>
+            <Button
+              primary
+              className="full-width"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                const failed = await signInWithLinkedIn();
+                if (failed) {
+                  setMessage(failed);
+                  setBusy(false);
+                }
+              }}
+            >
+              Sign in with LinkedIn
+            </Button>
+            <div className="signin-divider">or sign in with email</div>
+          </>
         )}
-        {googleSignIn && <div className="signin-divider">or sign in with email</div>}
         <form
           onSubmit={async (e) => {
             e.preventDefault();
