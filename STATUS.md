@@ -54,6 +54,12 @@ Last updated: 2026-12-24
 - ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
+## Connect LinkedIn step (2026-12-24, Olivier's option 97)
+- ✅ A connected account shows "Connected" and no connect button; a lost session shows "Reconnect",
+  which signs the same account in again. The server also refuses to send a connected user to Unipile.
+- ❌ Own address auth.gershon.ai for Unipile's sign-in page: CNAME auth -> auth.unipile.com, verify and
+  enable it in the Unipile v2 dashboard, then set the secret UNIPILE_AUTH_DOMAIN=auth.gershon.ai.
+
 ## Sign in with LinkedIn (2026-12-24)
 - ✅ Built: LinkedIn button (appears by itself once the provider is on in Supabase Auth);
   `campaign_login_access` + `campaign_claim_access()` open a workspace from a verified,
