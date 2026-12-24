@@ -173,6 +173,13 @@ test('Radar campaigns on the engine', { timeout: 180_000 }, async (t) => {
     );
     assert.equal(await v('select public.campaign_engine_radar_feed($1) v', [NOW]), 1);
     assert.equal(await v('select public.campaign_engine_radar_feed($1) v', [NOW]), 0);
+    await set('new-1', "state='removed'");
+    assert.equal(
+      await v('select public.campaign_engine_radar_feed($1) v', [NOW]),
+      0,
+      'removed stays removed',
+    );
+    await set('new-1', "state='queued'");
     assert.equal((await states(prospects))['new-1'], 'queued');
     assert.equal(
       await v(

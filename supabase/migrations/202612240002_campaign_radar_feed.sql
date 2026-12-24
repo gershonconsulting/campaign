@@ -94,7 +94,7 @@ declare c campaigns; mode text; n int; total int:=0; begin
       ) r
       where r.slug is not null and r.slug !~ '[/%[:space:]]' and not exists(select 1 from campaign_contacts x join campaigns xc on xc.id=x.campaign_id
         join sender_accounts xs on xs.id=xc.sender_account_id where x.workspace_id=c.workspace_id
-        and lower(x.linkedin_public_id)=r.slug and x.state<>'removed' and xs.execution_mode=mode)
+        and lower(x.linkedin_public_id)=r.slug and (x.campaign_id=c.id or (x.state<>'removed' and xs.execution_mode=mode)))
       order by r.slug,r.priority limit 500;
     get diagnostics n=row_count; total:=total+n;
   end loop;
