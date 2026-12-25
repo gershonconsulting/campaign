@@ -1,6 +1,12 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-25
 
+## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
+- `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and
+  the list; nothing is deleted. Follow-ups, ratings and numbering still use everything. Migration 202612260007.
+- Shown: 26, 28, 75, 76, 77, and 78 until Olivier decides. Hidden: 74 Pilot 01 (paused) and every Botdog campaign.
+- Botdog 5, 17, 18, 27, 34, 73: visits and invitations paused through its API, messages go on. 26 and 28: fully paused.
+
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
 - ✅ Three list types: own Radar (dynamic), CSV (static), Sales Navigator URL (dynamic).
@@ -12,7 +18,7 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well") ❌ not published yet
+## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well", PR #39)
 - ✅ Manage > Reports (`src/Reports.tsx`): weekly and monthly, our own campaigns only (Olivier's choice on
   2026-12-25: no Botdog, no hidden campaigns), from the results the app already loads. No database change. The Reports section in Settings stays.
 - Weeks run Monday to Sunday and open on the last full week. The current month stops at yesterday and is compared

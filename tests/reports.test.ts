@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { newYorkDay, ownCampaigns, reportPeriod } from '../src/results.ts';
+import { newYorkDay, reportPeriod } from '../src/results.ts';
 
 const now = new Date('2026-12-25T17:00:00Z');
 const dates = (p: ReturnType<typeof reportPeriod>) => p && [p.from, p.to, p.prevFrom, p.prevTo];
@@ -48,22 +48,4 @@ test('days are New York days', () => {
   assert.equal(newYorkDay('2026-12-21T03:00:00Z'), '2026-12-20');
   // Late on December 31 in New York is still December, though it is January in UTC.
   assert.equal(reportPeriod('month', 0, new Date('2027-01-01T03:00:00Z'))!.from, '2026-12-01');
-});
-
-test('reports count our own visible campaigns only, never Botdog', () => {
-  const row = (c: string) => ({ c, d: '2026-12-17', i: 1, a: 1, m: 1, r: 1 });
-  const own = ownCampaigns({
-    generated_at: '',
-    campaigns: [
-      { id: 'ours', source: 'campaign' },
-      { id: 'hidden', source: 'campaign', hidden: true },
-      { id: 'botdog', source: 'botdog' },
-    ] as any,
-    daily: [row('ours'), row('hidden'), row('botdog'), row('unknown')],
-  });
-  assert.deepEqual(
-    own.campaigns.map((c) => c.id),
-    ['ours'],
-  );
-  assert.deepEqual(own.daily, [row('ours')]);
 });

@@ -4,10 +4,10 @@ import { Gate, Heading, n, PeopleLinks, useResults } from './Results';
 import {
   buckets,
   newYorkDay,
-  ownCampaigns,
   rate,
   reportPeriod,
   sum,
+  visible,
   type Bucket,
   type Period,
   type Report,
@@ -89,7 +89,7 @@ export default function Reports() {
       </div>
       <Gate>
         {(all) => {
-          const data = ownCampaigns(all);
+          const data = visible(all);
           return (
             <Body
               data={data}

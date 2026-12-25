@@ -27,6 +27,7 @@ import {
   STATUS_LABEL,
   sum,
   verdict,
+  visible as onScreen,
   type Bucket,
   type FollowUp,
   type Level,
@@ -458,8 +459,9 @@ export function Dashboard({
         {children}
       </Heading>
       <Gate>
-        {(data) => {
-          const from = daysAgo(Number(days)),
+        {(all) => {
+          const data = onScreen(all),
+            from = daysAgo(Number(days)),
             to = daysAgo(1),
             t = sum(data.daily, from, to),
             before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
@@ -545,7 +547,8 @@ export function CampaignResultsList({ navigate }: { navigate: (p: string) => voi
     [search, setSearch] = useState('');
   return (
     <Gate>
-      {(data) => {
+      {(all) => {
+        const data = onScreen(all);
         const inTab = (t: string) =>
           data.campaigns.filter((c) =>
             t === 'All' ? c.status !== 'archived' : c.status === t.toLowerCase(),
@@ -643,7 +646,7 @@ export function CampaignResults({ id }: { id: string }) {
                 </a>
               )}
             </div>
-            <p className="verdict">{verdict(c, data.campaigns)}</p>
+            <p className="verdict">{verdict(c, onScreen(data).campaigns)}</p>
             <div className="stats-grid">
               <Tile
                 label="Contacts"
