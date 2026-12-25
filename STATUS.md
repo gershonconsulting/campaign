@@ -18,8 +18,8 @@ Last updated: 2026-12-24
 - ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
   source. It never touches running campaigns or the Radar feed.
 - ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (❌ function to redeploy).
-- ❗ Settings cannot be saved live until the `campaign_save` fix (in PR 27 and 28) is installed. This
-  includes "Stop all sending". 0 saves recorded so far.
+- ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
+  nothing edited in the app was ever saved, including "Stop all sending".
 
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
