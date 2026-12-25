@@ -66,6 +66,17 @@ Last updated: 2026-12-25
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
 
+## Conversation links (2026-12-25, Olivier: "we need the actual link collected")
+
+- The button opens the exact conversation and says where: LinkedIn's thread when known ("Open conversation"),
+  else Botdog's inbox ("Open in Botdog"), else the profile ("Open profile"). Links checked on his account.
+- LinkedIn's `compose/?recipient=` link is gone: it opens an empty page for people without a conversation.
+- `campaign-history` collects Botdog's chat id and sending account ahead of time (`GET /leads/{id}`, 100 people
+  a run, no message kept, no LinkedIn call). LinkedIn thread ids come from the rating run: Unipile allows 100
+  requests a day per kind, so 30 people a day.
+- Every page now opens at its top; a campaign link from far down Follow-ups looked like it did nothing.
+- ✅ Migrations 202612250030 and 202612250040 and `campaign-history` installed. ❌ Site not published yet.
+
 ## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
 - ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
 - ✅ Olivier's rule: conversations are NOT collected. A reply is stored as who and when; a database

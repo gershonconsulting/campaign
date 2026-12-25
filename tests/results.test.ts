@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   buckets,
-  conversationUrl,
+  conversationLink,
   followUpStatus,
   rate,
   sum,
@@ -18,16 +18,22 @@ import {
   syncHistory,
 } from '../supabase/functions/_shared/history.ts';
 
-test('a follow-up link opens the exact thread, or the conversation with that person', () => {
-  assert.equal(
-    conversationUrl('CLASSIC_2-ZmFrZQ==', 'fake-person'),
-    'https://www.linkedin.com/messaging/thread/2-ZmFrZQ==/',
+test('a follow-up link opens the exact conversation, else the profile, and says which', () => {
+  const chat = 'fakeFAKEfakeFAKEfa_-12';
+  assert.deepEqual(conversationLink({ thread: 'CLASSIC_2-ZmFrZQ==', botdog: chat, slug: 'fake' }), {
+    label: 'Open conversation',
+    url: 'https://www.linkedin.com/messaging/thread/2-ZmFrZQ==/',
+  });
+  assert.deepEqual(conversationLink({ thread: null, botdog: chat, slug: 'fake' }), {
+    label: 'Open in Botdog',
+    url: `https://app.botdog.co/unified-inbox?chatId=${chat}`,
+  });
+  const profile = { label: 'Open profile', url: 'https://www.linkedin.com/in/jos%C3%A9/' };
+  assert.deepEqual(conversationLink({ thread: null, slug: 'josé' }), profile);
+  assert.deepEqual(
+    conversationLink({ thread: 'CLASSIC_2-x/../../evil?', botdog: 'x&y=/evil', slug: 'josé' }),
+    profile,
   );
-  assert.equal(
-    conversationUrl(null, 'josé'),
-    'https://www.linkedin.com/messaging/compose/?recipient=jos%C3%A9',
-  );
-  assert.ok(conversationUrl('CLASSIC_2-x/../../evil?', 'fake').includes('compose/?recipient=fake'));
   assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
   assert.equal(profileSlug('https://example.com/'), '');
 });
@@ -104,6 +110,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612240001_campaign_clients_live',
     '202612240003_campaign_activity',
     '202612250001_campaign_results',
+    '202612250030_campaign_botdog_chats',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -177,6 +184,10 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
   const get = async (path: string, key: string) => {
     calls.push(path);
     assert.equal(key, 'fake-key');
+    if (path === 'users') return [{ id: 'user1', name: 'Fake Colleague' }];
+    if (path === 'leads/lead1')
+      return { chatId: 'chat1', senderUserId: 'user1', lastMessage: 'private words' };
+    if (path === 'leads/lead2') throw new BotdogError(404);
     if (path === 'campaigns')
       return [
         { id: old, name: ' Old one ', status: 'COMPLETED', createdAt: '2026-12-01T00:00:00Z' },
@@ -230,11 +241,21 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
 
   await t.test('earlier campaigns are copied with every page of replies', async () => {
     const r = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
-    assert.deepEqual(r, { waiting: 1, updated: 1, replies: 2 });
+    assert.deepEqual(r, { waiting: 1, updated: 1, replies: 2, chats: 2 });
     assert.ok(
       calls.includes(`analytics/daily?campaignId=${old}&startDate=2026-12-01&endDate=2026-12-24`),
     );
     const again = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
+    assert.equal(again.chats, 0, 'each conversation is looked up once');
+    const kept = await q('select * from campaign_engine.history_replies order by id');
+    assert.deepEqual(
+      kept.map((x: any) => [x.botdog_chat, x.sender]),
+      [
+        ['chat1', 'Fake Colleague'],
+        [null, null],
+      ],
+    );
+    assert.ok(!JSON.stringify(kept).includes('private words'));
     assert.equal(again.updated, 0, 'a finished campaign is refreshed once a day');
     const failed = await syncHistory(rpc, async () => {
       throw new BotdogError(429);
@@ -307,6 +328,8 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       'campaign_history_list(uuid,jsonb,int)',
       'campaign_history_save(uuid,uuid,jsonb,jsonb)',
       'campaign_history_replies(uuid,jsonb)',
+      'campaign_history_chats_due(uuid,int)',
+      'campaign_history_chats_save(uuid,jsonb)',
       'campaign_engine_reply(uuid,text,text,text,timestamptz)',
     ])
       for (const r of ['anon', 'authenticated']) assert.equal(await may(r, f), false, f);

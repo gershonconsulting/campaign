@@ -31,6 +31,8 @@ export type FollowUp = {
   title: string;
   slug: string;
   thread: string | null;
+  /** The conversation in Botdog, for people from earlier campaigns. */
+  botdog?: string | null;
   campaign_id: string;
   campaign: string;
   at: string;
@@ -84,16 +86,26 @@ export function followUpStatus(p: FollowUp, now = new Date()): 'todo' | 'older' 
   return +now - Date.parse(p.at) <= FOLLOW_UP_DAYS * 86400000 ? 'todo' : 'older';
 }
 
-/** Opens the conversation on LinkedIn: the exact thread when known, otherwise
- * the conversation with that person. */
-export function conversationUrl(thread: string | null, slug: string): string {
-  const id = /^CLASSIC_(2-[A-Za-z0-9+/_=-]+)$/.exec(thread || '')?.[1];
-  return id
-    ? `https://www.linkedin.com/messaging/thread/${id}/`
-    : `https://www.linkedin.com/messaging/compose/?recipient=${encodeURIComponent(slug)}`;
-}
 export const profileUrl = (slug: string) =>
   `https://www.linkedin.com/in/${encodeURIComponent(slug)}/`;
+/** The exact conversation: on LinkedIn when its thread is known, else in Botdog, else the
+ * profile. LinkedIn's /messaging/compose/?recipient= opens an empty page when there is no
+ * conversation yet, so it is never used. The label says where the link really goes. */
+export function conversationLink(p: {
+  thread: string | null;
+  botdog?: string | null;
+  slug: string;
+}) {
+  const id = /^CLASSIC_(2-[A-Za-z0-9+/_=-]+)$/.exec(p.thread || '')?.[1];
+  if (id)
+    return { label: 'Open conversation', url: `https://www.linkedin.com/messaging/thread/${id}/` };
+  if (/^[A-Za-z0-9_-]{10,}$/.test(p.botdog || ''))
+    return {
+      label: 'Open in Botdog',
+      url: `https://app.botdog.co/unified-inbox?chatId=${p.botdog}`,
+    };
+  return { label: 'Open profile', url: profileUrl(p.slug) };
+}
 
 /** "44.8%", or "–" when there is nothing to divide by. */
 export const rate = (part: number, whole: number) =>

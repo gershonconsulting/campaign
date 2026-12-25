@@ -13,7 +13,7 @@ import {
 import { campaignPeople, followUps, markFollowUps, rateReply, results } from './store';
 import {
   buckets,
-  conversationUrl,
+  conversationLink,
   daysAgo,
   FOLLOW_UP_DAYS,
   followUpStatus,
@@ -411,11 +411,12 @@ function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCamp
           {!helper && (
             <a
               className="btn primary"
-              href={conversationUrl(p.thread, p.slug)}
-              target="linkedin-conversation"
+              href={conversationLink(p).url}
+              target="_blank"
+              rel="noreferrer"
             >
               <MessageSquare size={15} />
-              Open conversation
+              {conversationLink(p).label}
             </a>
           )}
           <Button onClick={() => setDone([p], !p.done)}>
@@ -792,10 +793,11 @@ function Everyone({ id }: { id: string }) {
                     {p.last_message_at || p.thread ? (
                       <a
                         className="text-btn"
-                        href={conversationUrl(p.thread, p.slug)}
-                        target="linkedin-conversation"
+                        href={conversationLink(p).url}
+                        target="_blank"
+                        rel="noreferrer"
                       >
-                        Conversation <ExternalLink size={13} />
+                        {p.thread ? 'Conversation' : 'Profile'} <ExternalLink size={13} />
                       </a>
                     ) : (
                       '–'
