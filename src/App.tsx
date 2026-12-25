@@ -40,6 +40,7 @@ import {
   type Person,
   type Client,
   uid,
+  usesRadar,
   metrics,
   templateSteps,
   validateCampaign,
@@ -306,16 +307,18 @@ export default function App() {
               </a>
             ))}
           </nav>
-          <div className="radar-link">
-            <span className="radar-symbol">
-              <Radio size={22} />
-            </span>
-            <strong>Better prospects. Warmer starts.</strong>
-            <p>Bring your graded prospects straight from Radar.</p>
-            <a href="https://radar.gershon.ai" target="_blank" rel="noreferrer">
-              Open Radar <ExternalLink size={14} />
-            </a>
-          </div>
+          {usesRadar(data) && (
+            <div className="radar-link">
+              <span className="radar-symbol">
+                <Radio size={22} />
+              </span>
+              <strong>Better prospects. Warmer starts.</strong>
+              <p>Bring your graded prospects straight from Radar.</p>
+              <a href="https://radar.gershon.ai" target="_blank" rel="noreferrer">
+                Open Radar <ExternalLink size={14} />
+              </a>
+            </div>
+          )}
           <div className="sidebar-foot">
             <Avatar name="Gershon Consulting" small />
             <span>
@@ -371,9 +374,6 @@ export default function App() {
               <span>
                 <strong>Local drafts</strong> · Your drafts stay in this browser until you sign in.
               </span>
-              <button onClick={() => navigate('settings')}>
-                Connection setup <ChevronRight size={14} />
-              </button>
             </div>
           )}
           {error && (
@@ -939,7 +939,7 @@ function Campaigns({
             {!list.length && (
               <Empty
                 title="No campaigns here yet"
-                description="Create your first sequence, then bring in prospects from Radar."
+                description="Create your first sequence, then add your prospects."
               >
                 <Button primary onClick={onCreate}>
                   Create campaign
@@ -981,7 +981,7 @@ function CreateCampaign({
   onCreate: (c: Campaign, client?: Client) => void;
 }) {
   const [newClientId] = useState(uid),
-    [clientName, setClientName] = useState('Gershon Consulting');
+    clientName = 'Gershon Consulting';
   const [name, setName] = useState(''),
     [client, setClient] = useState(data.clients[0]?.id || newClientId),
     [sender, setSender] = useState(
@@ -1018,8 +1018,8 @@ function CreateCampaign({
               ? undefined
               : {
                   id: newClientId,
-                  name: clientName.trim(),
-                  key: clientName.trim().slice(0, 2).toUpperCase(),
+                  name: clientName,
+                  key: clientName.slice(0, 2).toUpperCase(),
                 },
           );
         }}
@@ -1042,39 +1042,30 @@ function CreateCampaign({
               maxLength={160}
             />
           </Field>
-          <div className="form-grid">
+          {data.clients.length > 1 && (
             <Field label="Client">
-              {!data.clients.length ? (
-                <input
-                  required
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  aria-label="Client name"
-                />
-              ) : (
-                <Select
-                  value={client}
-                  onChange={(v) => {
-                    setClient(v);
-                    setSender(data.senders.find((s) => s.clientId === v)?.id || '');
-                  }}
-                  options={data.clients.map((c) => ({ value: c.id, label: c.name }))}
-                />
-              )}
-            </Field>
-            <Field label="LinkedIn sender">
               <Select
-                value={sender}
-                onChange={setSender}
-                options={[
-                  { value: '', label: 'Select an account' },
-                  ...data.senders
-                    .filter((s) => s.clientId === client)
-                    .map((s) => ({ value: s.id, label: s.name })),
-                ]}
+                value={client}
+                onChange={(v) => {
+                  setClient(v);
+                  setSender(data.senders.find((s) => s.clientId === v)?.id || '');
+                }}
+                options={data.clients.map((c) => ({ value: c.id, label: c.name }))}
               />
             </Field>
-          </div>
+          )}
+          <Field label="LinkedIn sender">
+            <Select
+              value={sender}
+              onChange={setSender}
+              options={[
+                { value: '', label: 'Select an account' },
+                ...data.senders
+                  .filter((s) => s.clientId === client)
+                  .map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
+          </Field>
           <Field label="Sequence template">
             <Select
               value={template}
@@ -1098,11 +1089,7 @@ function CreateCampaign({
         </div>
         <div className="modal-foot">
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            type="submit"
-            primary
-            disabled={!name.trim() || !client || (!data.clients.length && !clientName.trim())}
-          >
+          <Button type="submit" primary disabled={!name.trim() || !client}>
             Create draft
           </Button>
         </div>
@@ -1693,7 +1680,7 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
         {!list.length && (
           <Empty
             title="No prospects found"
-            description="Add prospects from Radar, upload a CSV, or adjust your filters."
+            description="Add prospects to a campaign, or adjust your filters."
           />
         )}
         <div className="table-bottom">{list.length} prospects</div>
@@ -1876,30 +1863,49 @@ function Senders({ data, change, notify }: Props) {
     </>
   );
 }
-function SettingsView({ data, change, notify }: Props) {
-  const [tab, setTab] = useState('General'),
-    [title, setTitle] = useState(''),
-    [body, setBody] = useState(''),
-    [kind, setKind] = useState('profile'),
-    [clientName, setClientName] = useState(''),
-    [clientKey, setClientKey] = useState('');
+function YesNo({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="toggle-row">
+      <span>
+        <strong>{label}</strong>
+        <small>{hint}</small>
+      </span>
+      <span className="yes-no" role="group" aria-label={label}>
+        {[true, false].map((v) => (
+          <button
+            type="button"
+            key={String(v)}
+            className={value === v ? 'active' : ''}
+            aria-pressed={value === v}
+            onClick={() => value !== v && onChange(v)}
+          >
+            {v ? 'Yes' : 'No'}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+}
+function SettingsView({ data, change, notify, navigate }: Props) {
+  const [tab, setTab] = useState('General');
+  const set = (v: Partial<Data['settings']>) =>
+    change((d) => ({ ...d, settings: { ...d.settings, ...v } }));
   return (
     <>
-      <Heading
-        title="Settings"
-        description="Your workspace, connected tools, and outreach preferences."
-      />
+      <Heading title="Settings" description="Your workspace, sending controls, and reports." />
       <div className="tabs">
-        {['General', 'Clients', 'Snippets', 'Blacklist', 'Integrations'].map((t) => (
-          <button
-            className={tab === t ? 'active' : ''}
-            key={t}
-            onClick={() => {
-              setTab(t);
-              setTitle('');
-              setBody('');
-            }}
-          >
+        {['General', 'Reports'].map((t) => (
+          <button className={tab === t ? 'active' : ''} key={t} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
@@ -1910,9 +1916,7 @@ function SettingsView({ data, change, notify }: Props) {
             <Field label="Default timezone">
               <Select
                 value={data.settings.timezone}
-                onChange={(v) =>
-                  change((d) => ({ ...d, settings: { ...d.settings, timezone: v } }))
-                }
+                onChange={(v) => set({ timezone: v })}
                 options={[
                   'Europe/Paris',
                   'Europe/London',
@@ -1922,39 +1926,12 @@ function SettingsView({ data, change, notify }: Props) {
                 ].map((v) => ({ value: v, label: v }))}
               />
             </Field>
-            <label className="toggle-row">
-              <span>
-                <strong>Daily report</strong>
-                <small>Preference for a daily outreach summary.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={data.settings.digest}
-                onChange={(e) =>
-                  change((d) => ({ ...d, settings: { ...d.settings, digest: e.target.checked } }))
-                }
-              />
-            </label>
-            <label className="toggle-row">
-              <span>
-                <strong>Reply notifications</strong>
-                <small>Preference for new reply alerts.</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={data.settings.notifications}
-                onChange={(e) =>
-                  change((d) => ({
-                    ...d,
-                    settings: { ...d.settings, notifications: e.target.checked },
-                  }))
-                }
-              />
-            </label>
-            <div className="notice subtle">
-              Email delivery requires a configured report service. These settings alone do not send
-              emails.
-            </div>
+            <YesNo
+              label="Radar"
+              hint="Offer Radar as a source of prospects. Campaigns already running are not affected."
+              value={usesRadar(data)}
+              onChange={(radar) => set({ radar })}
+            />
           </Panel>
           <Panel title="Sending controls">
             <p className="muted">
@@ -1963,10 +1940,7 @@ function SettingsView({ data, change, notify }: Props) {
             <Button
               className={data.settings.killSwitch ? '' : 'danger-outline'}
               onClick={() => {
-                change((d) => ({
-                  ...d,
-                  settings: { ...d.settings, killSwitch: !d.settings.killSwitch },
-                }));
+                set({ killSwitch: !data.settings.killSwitch });
                 notify(
                   data.settings.killSwitch
                     ? 'Workspace sending enabled.'
@@ -1977,230 +1951,46 @@ function SettingsView({ data, change, notify }: Props) {
               <StopCircle size={17} />
               {data.settings.killSwitch ? 'Resume workspace sending' : 'Stop all sending'}
             </Button>
-            <hr />
-            <h3>About this workspace</h3>
-            <p className="muted">Campaign v0.1 · No AI features</p>
-            <p className="muted">
-              {isLocal
-                ? 'Your drafts are stored in this browser.'
-                : 'Data is stored in the configured Supabase project.'}
-            </p>
           </Panel>
         </div>
       )}
-      {tab === 'Clients' && (
+      {tab === 'Reports' && (
         <div className="settings-layout">
-          <Panel title="Clients">
-            {data.clients.map((c) => (
-              <div className="setting-list-item" key={c.id}>
-                <span className="workspace-icon">{c.key}</span>
-                <strong>{c.name}</strong>
-                <small>{data.campaigns.filter((x) => x.clientId === c.id).length} campaigns</small>
-              </div>
-            ))}
+          <Panel title="Daily report">
+            <YesNo
+              label="Email me the daily report"
+              hint="Monday to Friday at 5:30 PM, New York time."
+              value={data.settings.digest}
+              onChange={(digest) => set({ digest })}
+            />
+            <YesNo
+              label="Reply notifications"
+              hint="Preference for new reply alerts."
+              value={data.settings.notifications}
+              onChange={(notifications) => set({ notifications })}
+            />
+            <div className="setting-list-item">
+              <strong>Sent to</strong>
+              <small>olivier@gershonconsulting.com</small>
+            </div>
+            <div className="setting-list-item">
+              <strong>Copy to</strong>
+              <small>report@gershonconsulting.com</small>
+            </div>
+            <div className="notice subtle">
+              Nothing is emailed yet: email delivery still has to be connected. Your choices are
+              saved.
+            </div>
           </Panel>
-          <Panel title="Add a client">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                change((d) => ({
-                  ...d,
-                  clients: [...d.clients, { id: uid(), name: clientName, key: clientKey }],
-                }));
-                setClientName('');
-                setClientKey('');
-                notify('Client added.');
-              }}
-            >
-              <Field label="Client name">
-                <input
-                  required
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                />
-              </Field>
-              <Field label="Gershon client key">
-                <input
-                  required
-                  value={clientKey}
-                  onChange={(e) => setClientKey(e.target.value)}
-                  placeholder="01"
-                />
-              </Field>
-              <Button primary type="submit">
-                Add client
-              </Button>
-            </form>
+          <Panel title="What the report shows">
+            <ul className="setup-list">
+              <li>Invitations and messages sent today, over 7 days, and in total</li>
+              <li>Invitations accepted and replies received</li>
+              <li>The progress of every campaign</li>
+              <li>Anything to check, such as a refusal by LinkedIn or a paused account</li>
+            </ul>
+            <Button onClick={() => navigate('overview')}>Open the dashboard</Button>
           </Panel>
-        </div>
-      )}
-      {tab === 'Snippets' && (
-        <div className="settings-layout">
-          <Panel title="Message snippets">
-            {data.snippets.map((s) => (
-              <div className="snippet" key={s.id}>
-                <div className="row spread">
-                  <h3>{s.title}</h3>
-                  <button
-                    className="icon-btn"
-                    aria-label={`Delete ${s.title}`}
-                    onClick={() =>
-                      change((d) => ({ ...d, snippets: d.snippets.filter((x) => x.id !== s.id) }))
-                    }
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-                <p>{s.body}</p>
-              </div>
-            ))}
-            {!data.snippets.length && (
-              <Empty title="No snippets yet" description="Save text you use often." />
-            )}
-          </Panel>
-          <Panel title="Create a snippet">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                change((d) => ({ ...d, snippets: [...d.snippets, { id: uid(), title, body }] }));
-                setTitle('');
-                setBody('');
-                notify('Snippet saved.');
-              }}
-            >
-              <Field label="Snippet name">
-                <input required value={title} onChange={(e) => setTitle(e.target.value)} />
-              </Field>
-              <Field label="Message text">
-                <textarea
-                  required
-                  rows={6}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  maxLength={4000}
-                />
-              </Field>
-              <Button type="submit" primary>
-                Save snippet
-              </Button>
-            </form>
-          </Panel>
-        </div>
-      )}
-      {tab === 'Blacklist' && (
-        <div className="settings-layout">
-          <Panel title="Excluded from outreach">
-            {data.blacklist.map((b) => (
-              <div className="setting-list-item" key={b.id}>
-                <Badge>{b.kind}</Badge>
-                <span className="grow break-word">{b.value}</span>
-                <button
-                  className="icon-btn"
-                  aria-label="Remove blacklist entry"
-                  onClick={() =>
-                    change((d) => ({ ...d, blacklist: d.blacklist.filter((x) => x.id !== b.id) }))
-                  }
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            ))}
-            {!data.blacklist.length && (
-              <Empty
-                title="Your blacklist is empty"
-                description="Exclude profiles, companies, or job title keywords from outreach."
-              />
-            )}
-          </Panel>
-          <Panel title="Add to blacklist">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                change((d) => ({
-                  ...d,
-                  blacklist: [
-                    ...d.blacklist,
-                    { id: uid(), clientId: '', kind, value: body.trim() },
-                  ],
-                }));
-                setBody('');
-                notify('Blacklist rule added.');
-              }}
-            >
-              <Field label="Rule type">
-                <Select
-                  value={kind}
-                  onChange={setKind}
-                  options={[
-                    { value: 'profile', label: 'LinkedIn profile URL' },
-                    { value: 'company', label: 'Company name contains' },
-                    { value: 'keyword', label: 'Job title contains' },
-                  ]}
-                />
-              </Field>
-              <Field label="Value">
-                <input required value={body} onChange={(e) => setBody(e.target.value)} />
-              </Field>
-              <div className="notice subtle">
-                Rules apply to all clients. Matching active sequences are stopped by the execution
-                engine.
-              </div>
-              <Button type="submit" primary>
-                Add rule
-              </Button>
-            </form>
-          </Panel>
-        </div>
-      )}
-      {tab === 'Integrations' && (
-        <div className="settings-layout">
-          <Panel title="Connections">
-            {[
-              [
-                'Supabase',
-                isLocal ? 'Not configured' : 'Configured',
-                'Authentication and campaign data',
-              ],
-              [
-                'LinkedIn / Unipile',
-                data.senders.some((s) => s.providerId) ? 'Configured' : 'Setup required',
-                'Hosted sender connection and cloud execution',
-              ],
-              ['Radar', isLocal ? 'Setup required' : 'Configured', 'Import your own prospects'],
-              ['Email reports', 'Setup required', 'Daily and weekly report delivery'],
-            ].map(([name, status, description]) => (
-              <div className="integration-row" key={name}>
-                <span>
-                  <strong>{name}</strong>
-                  <small>{description}</small>
-                </span>
-                <Badge tone={status === 'Configured' ? 'connected' : 'draft'}>{status}</Badge>
-              </div>
-            ))}
-          </Panel>
-          {isLocal && (
-            <Panel title="Deployment setup">
-              <p>Configure the database and provider through the deployment environment.</p>
-              <ol className="setup-list">
-                <li>Create a Supabase project and run the included migration.</li>
-                <li>Configure sign-in and add workspace members.</li>
-                <li>Set the Unipile server credentials and connect a test sender.</li>
-                <li>Configure the Radar import endpoint.</li>
-                <li>Run the acceptance checks before live outreach.</li>
-              </ol>
-              <a
-                className="text-btn"
-                href="https://github.com/gershonconsulting/campaign"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Repository and setup guide <ExternalLink size={15} />
-              </a>
-              <div className="notice subtle">
-                API credentials belong in server secrets. Never paste them into message templates.
-              </div>
-            </Panel>
-          )}
         </div>
       )}
     </>
