@@ -158,6 +158,11 @@ export default function App() {
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }, [session]);
+  // Another page starts at its top: from far down a list, the new page looked like nothing happened.
+  useEffect(() => {
+    // In braces: recent browsers return a promise, which React would call as a cleanup.
+    scrollTo({ top: 0, behavior: 'instant' });
+  }, [page]);
   const navigate = (p: string) => {
     location.hash = p;
     setMobile(false);

@@ -14,6 +14,14 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
+## Conversation links (2026-12-25, Olivier: "correct links of the conversation like we do in Pulse") ✅ built and tested, ❌ not installed
+
+- "Open conversation" goes to the exact LinkedIn thread. Botdog people have none saved: the first click looks
+  it up (`campaign-conversation` with `find: true`, no message read) and keeps the id; the rating run does too.
+  No answer within 10 seconds: the conversation with that person (`compose/?recipient=`), as before.
+- Every page now opens at its top; a campaign link from far down Follow-ups looked like it did nothing.
+- ❌ To install, after the ratings: migration 202612250030, function `campaign-conversation`, then the site.
+
 ## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ built and tested, ❌ not installed
 - ✅ Interest: Pulse's keyword rules (`_shared/pulse/`, copied from Pulse 5.16.1) plus a few phrases for answers
   they left at Medium (`_shared/rating.ts`). Pulse's AI fallback is not included: Campaign has no key for it.

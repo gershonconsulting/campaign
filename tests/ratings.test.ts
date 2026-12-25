@@ -87,6 +87,7 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
     '202612250001_campaign_results',
     '202612250010_campaign_team',
     '202612250020_campaign_reply_ratings',
+    '202612250030_campaign_conversation_links',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -175,6 +176,9 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
       await v(`select chat_id v from campaign_engine.history_replies where id='lead1'`),
       'chat-old-1',
     );
+    // The screen gets the saved thread, for a link to the exact conversation.
+    assert.equal(f.lead1.thread, 'chat-old-1');
+    assert.equal(f.lead3.thread, null);
     const dump = JSON.stringify([
       await q('select * from campaign_engine.reply_ratings'),
       await q('select * from campaign_engine.history_replies'),

@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   ArrowLeft,
   Check,
@@ -10,7 +18,14 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { campaignPeople, followUps, markFollowUps, rateReply, results } from './store';
+import {
+  campaignPeople,
+  findConversation,
+  followUps,
+  markFollowUps,
+  rateReply,
+  results,
+} from './store';
 import {
   buckets,
   conversationUrl,
@@ -25,6 +40,7 @@ import {
   STATE_LABEL,
   STATUS_LABEL,
   sum,
+  threadId,
   verdict,
   type Bucket,
   type FollowUp,
@@ -46,6 +62,7 @@ type State = {
   reload: () => void;
   setDone: (items: FollowUp[], done: boolean) => Promise<void>;
   setRating: (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) => Promise<void>;
+  setThread: (p: FollowUp, thread: string) => void;
 };
 const Ctx = createContext<State>({
   data: undefined,
@@ -55,6 +72,7 @@ const Ctx = createContext<State>({
   reload: () => {},
   setDone: async () => {},
   setRating: async () => {},
+  setThread: () => {},
 });
 export const useResults = () => useContext(Ctx);
 
@@ -118,6 +136,8 @@ export function ResultsProvider({
     }
     setTick((x) => x + 1);
   };
+  const setThread = (p: FollowUp, thread: string) =>
+    setPeople((list) => list.map((x) => (x.id === p.id ? { ...x, thread } : x)));
   return (
     <Ctx.Provider
       value={{
@@ -128,6 +148,7 @@ export function ResultsProvider({
         reload: () => setTick((x) => x + 1),
         setDone,
         setRating,
+        setThread,
       }}
     >
       {children}
@@ -380,8 +401,27 @@ function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
   );
 }
 
+/** People from Botdog have no thread until it is looked up: open the tab at once
+ * (browsers block it later), then send it to the exact thread. If LinkedIn does not
+ * answer in time, the tab goes to the conversation with that person instead. */
+async function openThread(e: MouseEvent, p: FollowUp, found: (thread: string) => void) {
+  if (threadId(p.thread) || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const tab = window.open('', '_blank');
+  if (!tab) return; // blocked: the link itself still works
+  e.preventDefault();
+  tab.document.title = 'Opening conversation…';
+  tab.document.body.textContent = `Opening your LinkedIn conversation with ${p.name || p.slug}…`;
+  tab.opener = null;
+  const thread = await Promise.race([
+    findConversation(p).catch(() => null),
+    new Promise<null>((r) => setTimeout(() => r(null), 10_000)),
+  ]);
+  if (thread) found(thread);
+  tab.location.replace(conversationUrl(thread, p.slug));
+}
+
 function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCampaign?: boolean }) {
-  const { setDone, helper } = useResults();
+  const { setDone, setThread, helper } = useResults();
   const [reading, setReading] = useState<FollowUp | null>(null);
   return (
     <div className="followups">
@@ -412,7 +452,9 @@ function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCamp
             <a
               className="btn primary"
               href={conversationUrl(p.thread, p.slug)}
-              target="linkedin-conversation"
+              target="_blank"
+              rel="noreferrer"
+              onClick={(e) => openThread(e, p, (t) => setThread(p, t))}
             >
               <MessageSquare size={15} />
               Open conversation
@@ -793,7 +835,8 @@ function Everyone({ id }: { id: string }) {
                       <a
                         className="text-btn"
                         href={conversationUrl(p.thread, p.slug)}
-                        target="linkedin-conversation"
+                        target="_blank"
+                        rel="noreferrer"
                       >
                         Conversation <ExternalLink size={13} />
                       </a>

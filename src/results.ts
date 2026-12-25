@@ -84,10 +84,13 @@ export function followUpStatus(p: FollowUp, now = new Date()): 'todo' | 'older' 
   return +now - Date.parse(p.at) <= FOLLOW_UP_DAYS * 86400000 ? 'todo' : 'older';
 }
 
+/** LinkedIn's own id of a conversation, when the exact thread is known. */
+export const threadId = (thread: string | null) =>
+  /^CLASSIC_(2-[A-Za-z0-9+/_=-]+)$/.exec(thread || '')?.[1] || null;
 /** Opens the conversation on LinkedIn: the exact thread when known, otherwise
  * the conversation with that person. */
 export function conversationUrl(thread: string | null, slug: string): string {
-  const id = /^CLASSIC_(2-[A-Za-z0-9+/_=-]+)$/.exec(thread || '')?.[1];
+  const id = threadId(thread);
   return id
     ? `https://www.linkedin.com/messaging/thread/${id}/`
     : `https://www.linkedin.com/messaging/compose/?recipient=${encodeURIComponent(slug)}`;

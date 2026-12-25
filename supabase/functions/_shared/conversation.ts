@@ -26,7 +26,7 @@ export function lines(messages: ProviderMessage[]): Line[] {
 }
 
 /** The existing one-to-one conversation with a person, or null. Read-only. */
-async function findChat(account: string, slug: string): Promise<string | null> {
+export async function findChat(account: string, slug: string): Promise<string | null> {
   try {
     const user = await getUser(account, slug);
     const chat = await call<{ id?: string }>(account, `users/${encodeURIComponent(user.id)}/chat`);

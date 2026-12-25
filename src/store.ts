@@ -170,6 +170,15 @@ export class RetryLater extends Error {
     super('LinkedIn is busy. Try again in a minute.');
   }
 }
+/** Finds the exact LinkedIn thread of a person who replied, without reading it. */
+export async function findConversation(p: FollowUp): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.functions.invoke('campaign-conversation', {
+    body: { source: p.source, id: p.id, find: true },
+  });
+  if (error) throw error;
+  return data.chat || null;
+}
 /** Reads one conversation from LinkedIn now. It is not kept anywhere. */
 export async function readConversation(p: FollowUp): Promise<Line[]> {
   if (!supabase) return [];
