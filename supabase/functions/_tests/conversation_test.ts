@@ -61,7 +61,10 @@ Deno.test('a conversation is found by person, read once, and nothing is written'
   };
   try {
     const target = { account: 'acc_fake', chat: null, slug: 'fake' };
-    equal((await readConversation(target)).chat, 'chat1');
+    const found: string[] = [];
+    const save = (chat: string) => Promise.resolve(found.push(`${chat} after ${paths.length}`));
+    equal((await readConversation(target, save)).chat, 'chat1');
+    equal(found, ['chat1 after 2']); // known before the messages are asked for
     equal(paths.splice(0), ['users/fake', 'users/P1/chat', 'chats/chat1/messages']);
     equal((await readConversation({ ...target, chat: 'chat9' })).messages.length, 1);
     equal(paths.splice(0), ['chats/chat9/messages']);

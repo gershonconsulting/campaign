@@ -46,6 +46,7 @@ test('team access in the database', { timeout: 180_000 }, async (t) => {
     '202612240004_linkedin_sign_in',
     '202612250001_campaign_results',
     '202612250010_campaign_team',
+    '202612260004_campaign_read_first',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -216,4 +217,27 @@ test('team access in the database', { timeout: 180_000 }, async (t) => {
     assert.equal((await me(4)).role, 'admin');
     assert.equal(await join(5), false, 'email not verified by LinkedIn');
   });
+  await t.test(
+    'background checks leave calls free for a person who opens a conversation',
+    async () => {
+      const background = () => v('select public.campaign_engine_reserve_provider() v');
+      const reading = () => v('select public.campaign_read_reserve_provider() v');
+      await q(`update campaign_engine.api_limiter set requests='{}'`);
+      for (let i = 0; i < 5; i++) assert.equal(await background(), 0);
+      assert.ok((await background()) > 0, 'the sixth background call waits');
+      for (let i = 0; i < 3; i++) assert.equal(await reading(), 0);
+      assert.ok((await reading()) > 0, 'never more than eight in all');
+      // Six used, the two oldest about to expire: background may go when four are left.
+      await q(`update campaign_engine.api_limiter set requests=array(
+      select clock_timestamp()-make_interval(secs=>s) from unnest(array[50,40,30,20,10,5]) s)`);
+      const wait = await background();
+      assert.ok(wait > 15 && wait <= 20, String(wait));
+      for (const fn of ['campaign_engine_reserve_provider', 'campaign_read_reserve_provider'])
+        for (const role of ['anon', 'authenticated'])
+          assert.equal(
+            await v(`select has_function_privilege($1,$2,'execute') v`, [role, `public.${fn}()`]),
+            false,
+          );
+    },
+  );
 });
