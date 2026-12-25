@@ -20,9 +20,18 @@ export type ResultCampaign = {
   last_at: string | null;
   synced_at: string | null;
   todo: number;
+  /** Kept, but off the screens. Missing until the database reports it. */
+  hidden?: boolean;
 };
 export type Daily = { c: string; d: string; i: number; a: number; m: number; r: number };
 export type Results = { generated_at: string; campaigns: ResultCampaign[]; daily: Daily[] };
+/** What the dashboard and the campaign list show: hidden campaigns and their numbers are left out.
+ * Follow-ups are a separate list and keep everyone who replied. */
+export function visible(r: Results): Results {
+  const campaigns = r.campaigns.filter((c) => !(c.hidden ?? c.source === 'botdog'));
+  const ids = new Set(campaigns.map((c) => c.id));
+  return { ...r, campaigns, daily: r.daily.filter((d) => ids.has(d.c)) };
+}
 export type FollowUp = {
   id: string;
   source: 'campaign' | 'botdog';

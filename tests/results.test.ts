@@ -9,6 +9,7 @@ import {
   rate,
   sum,
   verdict,
+  visible,
   type ResultCampaign,
 } from '../src/results.ts';
 import {
@@ -36,6 +37,22 @@ test('a follow-up link opens the exact conversation, else the profile, and says 
   );
   assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
   assert.equal(profileSlug('https://example.com/'), '');
+});
+
+test('hidden campaigns leave the screens with their numbers', () => {
+  const c = (id: string, source: string, hidden?: boolean) => ({ id, source, hidden }) as any;
+  const day = (c: string) => ({ c, d: '2026-12-25', i: 1, a: 0, m: 0, r: 0 });
+  const seen = (campaigns: any[]) => {
+    const r = visible({ generated_at: '', campaigns, daily: campaigns.map((x) => day(x.id)) });
+    assert.deepEqual(
+      r.daily.map((d) => d.c),
+      r.campaigns.map((x) => x.id),
+    );
+    return r.campaigns.map((x) => x.id).join();
+  };
+  assert.equal(seen([c('a', 'campaign', false), c('b', 'campaign', true)]), 'a');
+  assert.equal(seen([c('a', 'campaign'), c('b', 'botdog')]), 'a', 'before the migration');
+  assert.equal(seen([c('b', 'botdog', false)]), 'b', 'can be shown again');
 });
 
 test('a reply is to follow up for 30 days unless marked done', () => {
@@ -111,6 +128,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612240003_campaign_activity',
     '202612250001_campaign_results',
     '202612250030_campaign_botdog_chats',
+    '202612260007_campaign_hidden',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -273,6 +291,11 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     );
     assert.deepEqual([by['Own campaign'].contacts, by['Own campaign'].replies], [2, 1]);
     assert.equal(r.daily.filter((d: any) => d.c === old).length, 1, 'empty days are left out');
+    assert.deepEqual([by['Old one'].hidden, by['Own campaign'].hidden], [true, false]);
+    assert.deepEqual(
+      visible(r).campaigns.map((x) => x.name),
+      ['Own campaign'],
+    );
     const p = await rpc('campaign_people', { p_campaign: c, p_search: 'fake1' });
     assert.deepEqual([p.total, p.rows[0].thread, p.steps.length], [1, 'CLASSIC_2-abc', 1]);
   });
