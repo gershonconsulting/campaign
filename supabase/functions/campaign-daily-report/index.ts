@@ -22,6 +22,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (ok.error || ok.data !== true) return new Response('Unauthorized', { status: 401 });
 
   const body = await req.json().catch(() => ({}));
+  // The scheduled email follows Settings > Reports. Previews and tests always run.
+  if (body?.send !== false && body?.test !== true) {
+    const wanted = await db
+      .from('campaign_workspaces')
+      .select('id')
+      .eq('data->settings->>digest', 'true')
+      .limit(1);
+    if (wanted.error) return Response.json({ error: 'Settings unavailable' }, { status: 500 });
+    if (!wanted.data.length) return Response.json({ sent: false, reason: 'off in Settings' });
+  }
   const day =
     typeof body?.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : null;
   const { data, error } = await db.rpc('campaign_engine_report', { p_day: day });
