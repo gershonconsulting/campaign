@@ -21,6 +21,12 @@ Last updated: 2026-12-24
 - ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
   nothing edited in the app was ever saved, including "Stop all sending".
 
+## Campaign numbers (2026-12-25, Olivier: "All campaigns have a number first")
+- ✅ The 7 campaigns in Campaign renamed in the database: 26 Radar Prospects and 28 Radar Bridges keep
+  their Botdog numbers; Pilot 01 is 74; AgentDisco 01 to 04 are 75 to 78 (73 was Botdog's highest).
+- ✅ New and duplicated campaigns get the next number (`src/numbering.ts`; migration 202612250004 covers
+  campaigns created directly on the engine, installed 2026-12-25 with Olivier's OK).
+
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
 
