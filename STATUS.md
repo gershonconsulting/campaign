@@ -224,6 +224,9 @@ Last updated: 2026-12-25
 - Node: `pnpm test` (2 PostgreSQL-only tests run in CI). Deno: `supabase/functions/_tests/`.
 
 ## Deploy route
+A missing file is a real 404 (`public/404.html`, no catch-all `_redirects`; the app only uses `#` addresses).
+2026-12-25: the first publish of PR #40 was blank for about 2 minutes and rolled back. Likely cause: the catch-all
+answered the new script with the home page while the files were still spreading, and that answer is cacheable for 4 hours.
 Cloudflare Pages project: gershon-campaign; domain: campaign.gershon.ai.
 Use .github/workflows/deploy.yml at M6 only. Server functions: Supabase (Radar project).
 No direct uploads or setup commands for Olivier.
