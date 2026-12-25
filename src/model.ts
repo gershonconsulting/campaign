@@ -102,9 +102,17 @@ export type Data = {
   activities: Activity[];
   blacklist: { id: string; clientId: string; kind: string; value: string }[];
   snippets: { id: string; title: string; body: string }[];
-  settings: { timezone: string; digest: boolean; notifications: boolean; killSwitch: boolean };
+  settings: {
+    timezone: string;
+    digest: boolean;
+    notifications: boolean;
+    killSwitch: boolean;
+    /** Offer Radar as a prospect source. Workspaces saved before this choice existed use it. */
+    radar?: boolean;
+  };
   templates: { id: string; name: string; steps: Step[] }[];
 };
+export const usesRadar = (d: Data) => d.settings.radar !== false;
 export const uid = () => crypto.randomUUID();
 export const stepLabels: Record<StepType, string> = {
   visit: 'Visit profile',
