@@ -182,3 +182,51 @@ export async function readConversation(p: FollowUp): Promise<Line[]> {
   if (body?.retry) throw new RetryLater(body.retry);
   throw new Error(body?.error || 'The conversation could not be loaded. Try again in a minute.');
 }
+
+/** Marketing material: the text messages are written from. */
+export type MaterialInfo = { id: string; name: string; chars: number; created_at: string };
+const materialKey = 'gershon-campaign-materials-v1';
+type LocalMaterial = MaterialInfo & { client: string; body: string };
+const localMaterials = (): LocalMaterial[] => JSON.parse(localStorage.getItem(materialKey) || '[]');
+export async function materials(clientId: string): Promise<MaterialInfo[]> {
+  if (!supabase) return localMaterials().filter((m) => m.client === clientId);
+  const { data, error } = await supabase
+    .from('campaign_materials')
+    .select('id,name,chars,created_at')
+    .eq('client_id', clientId)
+    .order('created_at');
+  if (error) throw error;
+  return data;
+}
+export async function addMaterial(clientId: string, name: string, body: string) {
+  if (supabase) {
+    await read('campaign_material_add', { p_client: clientId, p_name: name, p_body: body });
+    return;
+  }
+  const added: LocalMaterial = {
+    id: crypto.randomUUID(),
+    client: clientId,
+    name,
+    body,
+    chars: body.length,
+    created_at: new Date().toISOString(),
+  };
+  localStorage.setItem(materialKey, JSON.stringify([...localMaterials(), added]));
+}
+export async function removeMaterial(id: string) {
+  if (supabase) await read('campaign_material_remove', { p_id: id });
+  else
+    localStorage.setItem(materialKey, JSON.stringify(localMaterials().filter((m) => m.id !== id)));
+}
+/** Texts proposed from the knowledge and the material. Nothing is changed or sent. */
+export const writerAction = (action: string, payload: unknown) =>
+  invokeAction('campaign-writer', action, payload);
+/** The member's own Radar: connected or not, and how many prospects are ready. */
+export type RadarStatus = { connected: boolean; prospects: number; top: number };
+export const radarStatus = () => read<RadarStatus>('campaign_radar_status');
+export async function memberName(): Promise<string> {
+  if (!supabase) return 'You';
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  return user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || 'You';
+}

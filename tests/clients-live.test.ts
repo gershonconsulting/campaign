@@ -5,6 +5,7 @@ import test from 'node:test';
 import { compileCampaign } from '../supabase/functions/_shared/launch.ts';
 import { metrics, newStep, type Campaign, type Data } from '../src/model.ts';
 import { withEngine } from '../src/live.ts';
+import { confirmedKnowledge } from './fixtures/knowledge.ts';
 
 const sender = {
   id: 's1',
@@ -83,6 +84,7 @@ const data = (c = draft(), people = [person(1), person(2)]): Data => ({
   snippets: [],
   templates: [],
   settings: { timezone: 'Europe/Paris', digest: false, notifications: true, killSwitch: false },
+  knowledge: { main: confirmedKnowledge() },
 });
 
 test('a draft compiles to exactly the texts and waits shown in the app', () => {
