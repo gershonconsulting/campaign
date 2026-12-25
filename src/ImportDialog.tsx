@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import Papa from 'papaparse';
 import { Radio, Upload, Link2, Check, Download } from 'lucide-react';
-import { type Campaign, type Data, type Person, importPeople, uid } from './model';
+import { type Campaign, type Data, type Person, importPeople, uid, usesRadar } from './model';
 import { exportCsv } from './export';
 import { Modal, Button, Field, Select } from './ui';
 import { isLocal, listAction } from './store';
@@ -27,7 +27,7 @@ export default function ImportDialog({
   onSaved: () => Promise<void>;
   beforeRequest: () => Promise<unknown>;
 }) {
-  const [source, setSource] = useState<ListKind>('radar'),
+  const [source, setSource] = useState<ListKind>(usesRadar(data) ? 'radar' : 'csv'),
     [rows, setRows] = useState<Partial<Person>[]>([]),
     [url, setUrl] = useState(''),
     [grade, setGrade] = useState(''),
@@ -154,20 +154,22 @@ export default function ImportDialog({
                 Link2,
               ],
             ] as const
-          ).map(([key, label, hint, Icon]) => (
-            <button
-              key={key}
-              className={`source-option ${source === key ? 'selected' : ''}`}
-              onClick={() => {
-                setSource(key);
-                resetPreview();
-              }}
-            >
-              <Icon size={22} />
-              <strong>{label}</strong>
-              <small>{hint}</small>
-            </button>
-          ))}
+          )
+            .filter(([key]) => key !== 'radar' || usesRadar(data))
+            .map(([key, label, hint, Icon]) => (
+              <button
+                key={key}
+                className={`source-option ${source === key ? 'selected' : ''}`}
+                onClick={() => {
+                  setSource(key);
+                  resetPreview();
+                }}
+              >
+                <Icon size={22} />
+                <strong>{label}</strong>
+                <small>{hint}</small>
+              </button>
+            ))}
         </div>
         {source === 'radar' && (
           <>
