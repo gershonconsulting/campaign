@@ -4,6 +4,7 @@ import {
   Check,
   Download,
   ExternalLink,
+  Eye,
   Megaphone,
   MessageSquare,
   RefreshCw,
@@ -29,11 +30,14 @@ import {
   type Results,
 } from './results';
 import { exportCsv } from './export';
+import Conversation from './Conversation';
 import { Avatar, Badge, Button, Empty, Panel, SearchBox, Select } from './ui';
 
 type State = {
   data: Results | null | undefined;
   people: FollowUp[];
+  /** Follow-up access only: no campaign results, and LinkedIn is someone else's. */
+  helper: boolean;
   error: string;
   reload: () => void;
   setDone: (items: FollowUp[], done: boolean) => Promise<void>;
@@ -41,6 +45,7 @@ type State = {
 const Ctx = createContext<State>({
   data: undefined,
   people: [],
+  helper: false,
   error: '',
   reload: () => {},
   setDone: async () => {},
@@ -48,14 +53,20 @@ const Ctx = createContext<State>({
 export const useResults = () => useContext(Ctx);
 
 /** Loads results once for every screen and refreshes them every two minutes. */
-export function ResultsProvider({ children }: { children: ReactNode }) {
+export function ResultsProvider({
+  children,
+  helper = false,
+}: {
+  children: ReactNode;
+  helper?: boolean;
+}) {
   const [data, setData] = useState<Results | null | undefined>(undefined),
     [people, setPeople] = useState<FollowUp[]>([]),
     [error, setError] = useState(''),
     [tick, setTick] = useState(0);
   useEffect(() => {
     let on = true;
-    Promise.all([results(), followUps()])
+    Promise.all([helper ? { generated_at: '', campaigns: [], daily: [] } : results(), followUps()])
       .then(([r, f]) => {
         if (!on) return;
         const waiting: Record<string, number> = {};
@@ -78,7 +89,7 @@ export function ResultsProvider({ children }: { children: ReactNode }) {
       on = false;
       clearTimeout(t);
     };
-  }, [tick]);
+  }, [tick, helper]);
   const setDone = async (items: FollowUp[], done: boolean) => {
     const ids = new Set(items.map((x) => x.id));
     setPeople((list) => list.map((x) => (ids.has(x.id) ? { ...x, done } : x)));
@@ -90,7 +101,9 @@ export function ResultsProvider({ children }: { children: ReactNode }) {
     setTick((x) => x + 1);
   };
   return (
-    <Ctx.Provider value={{ data, people, error, reload: () => setTick((x) => x + 1), setDone }}>
+    <Ctx.Provider
+      value={{ data, people, helper, error, reload: () => setTick((x) => x + 1), setDone }}
+    >
       {children}
     </Ctx.Provider>
   );
@@ -303,7 +316,8 @@ function CampaignRows({
 }
 
 function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCampaign?: boolean }) {
-  const { setDone } = useResults();
+  const { setDone, helper } = useResults();
+  const [reading, setReading] = useState<FollowUp | null>(null);
   return (
     <div className="followups">
       {list.map((p) => (
@@ -316,25 +330,32 @@ function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCamp
             <small>{[p.title, p.company].filter(Boolean).join(' · ')}</small>
             {showCampaign && (
               <small>
-                <a href={`#results/${p.campaign_id}`}>{p.campaign}</a>
+                {helper ? p.campaign : <a href={`#results/${p.campaign_id}`}>{p.campaign}</a>}
               </small>
             )}
           </span>
           <time title={new Date(p.at).toLocaleString()}>Replied {day(p.at)}</time>
-          <a
-            className="btn primary"
-            href={conversationUrl(p.thread, p.slug)}
-            target="linkedin-conversation"
-          >
-            <MessageSquare size={15} />
-            Open conversation
-          </a>
+          <Button primary={helper} onClick={() => setReading(p)}>
+            <Eye size={15} />
+            Read
+          </Button>
+          {!helper && (
+            <a
+              className="btn primary"
+              href={conversationUrl(p.thread, p.slug)}
+              target="linkedin-conversation"
+            >
+              <MessageSquare size={15} />
+              Open conversation
+            </a>
+          )}
           <Button onClick={() => setDone([p], !p.done)}>
             {p.done ? <RotateCcw size={15} /> : <Check size={15} />}
             {p.done ? 'Reopen' : 'Done'}
           </Button>
         </div>
       ))}
+      {reading && <Conversation person={reading} onClose={() => setReading(null)} />}
     </div>
   );
 }
@@ -762,7 +783,7 @@ function Everyone({ id }: { id: string }) {
 }
 
 export function FollowUps() {
-  const { people } = useResults();
+  const { people, helper, error } = useResults();
   const [show, setShow] = useState('todo'),
     [campaign, setCampaign] = useState(''),
     [search, setSearch] = useState(''),
@@ -780,11 +801,20 @@ export function FollowUps() {
     <>
       <Heading
         title="Follow-ups"
-        description="Everyone who replied. One click opens the conversation on LinkedIn; nothing you or they write is stored here."
+        description={
+          helper
+            ? 'Everyone who replied. Read the conversation, then mark the person as done.'
+            : 'Everyone who replied. Read the conversation here or open it on LinkedIn; nothing you or they write is stored here.'
+        }
       />
       <Gate>
         {() => (
           <>
+            {error && (
+              <div className="notice" role="alert">
+                {error}
+              </div>
+            )}
             <div className="followup-filters">
               <SearchBox value={search} onChange={setSearch} placeholder="Search people…" />
               <Select
