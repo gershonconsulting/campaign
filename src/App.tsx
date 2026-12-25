@@ -55,6 +55,7 @@ import {
   isLocal,
   supabase,
   providerAction,
+  results,
   workspaceName,
   linkedInReady,
   signInWithLinkedIn,
@@ -72,6 +73,7 @@ import {
   useResults,
 } from './Results';
 import { followUpStatus } from './results';
+import { campaignNumber, keepNumber, nextNumber, withNumber } from './numbering';
 import Sequence from './Sequence';
 import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
 import { campaignProblem, knowledgeProblem } from './knowledge';
@@ -207,7 +209,25 @@ export default function App() {
     );
   const selected = data.campaigns.find((c) => page === `campaigns/${c.id}`);
   const updateCampaign = (c: Campaign) =>
-    change((d) => ({ ...d, campaigns: d.campaigns.map((x) => (x.id === c.id ? c : x)) }));
+    change((d) => ({
+      ...d,
+      campaigns: d.campaigns.map((x) =>
+        x.id === c.id ? { ...c, name: keepNumber(c.name, x.name) } : x,
+      ),
+    }));
+  /** The name with the next free number in front, or null when it cannot be known. */
+  async function numbered(name: string) {
+    try {
+      const used = (await results())?.campaigns || [];
+      return withNumber(
+        name,
+        nextNumber([...used, ...latest.current!.campaigns].map((x) => x.name)),
+      );
+    } catch (e) {
+      notify(`The campaign was not created: ${(e as Error).message}`);
+      return null;
+    }
+  }
   /** Runs an engine action, then reloads what the server now holds. */
   async function onEngine(action: string, payload: unknown) {
     try {
@@ -258,11 +278,13 @@ export default function App() {
     });
     notify(`Campaign ${status.toLowerCase()}.`);
   }
-  function duplicate(c: Campaign) {
+  async function duplicate(c: Campaign) {
+    const name = await numbered(`${c.name} (copy)`);
+    if (!name) return;
     const clone = {
       ...structuredClone(c),
       id: uid(),
-      name: `${c.name} (copy)`,
+      name,
       status: 'Draft' as const,
       startedAt: undefined,
       createdAt: new Date().toISOString(),
@@ -498,11 +520,13 @@ export default function App() {
           <CreateCampaign
             data={data}
             onClose={() => setCreate(false)}
-            onCreate={(c, client) => {
+            onCreate={async (c, client) => {
+              const name = campaignNumber(c.name) ? c.name : await numbered(c.name);
+              if (!name) return;
               change((d) => ({
                 ...d,
                 clients: client ? [...d.clients, client] : d.clients,
-                campaigns: [...d.campaigns, c],
+                campaigns: [...d.campaigns, { ...c, name }],
               }));
               setCreate(false);
               navigate(`campaigns/${c.id}`);
@@ -1018,7 +1042,7 @@ function CreateCampaign({
 }: {
   data: Data;
   onClose: () => void;
-  onCreate: (c: Campaign, client?: Client) => void;
+  onCreate: (c: Campaign, client?: Client) => Promise<void>;
 }) {
   const [newClientId] = useState(uid),
     clientName = 'Gershon Consulting';
@@ -1027,12 +1051,15 @@ function CreateCampaign({
     [sender, setSender] = useState(
       data.senders.find((s) => s.clientId === data.clients[0]?.id)?.id || '',
     ),
-    [template, setTemplate] = useState('Invite + 2 follow-ups');
+    [template, setTemplate] = useState('Invite + 2 follow-ups'),
+    [creating, setCreating] = useState(false);
   return (
     <Modal title="Create a campaign" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (creating) return;
+          setCreating(true);
           onCreate(
             {
               id: uid(),
@@ -1061,7 +1088,7 @@ function CreateCampaign({
                   name: clientName,
                   key: clientName.slice(0, 2).toUpperCase(),
                 },
-          );
+          ).finally(() => setCreating(false));
         }}
       >
         <div className="modal-body">
@@ -1078,7 +1105,7 @@ function CreateCampaign({
               autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="01 · Client — Topic"
+              placeholder="Client, topic (the number is added in front)"
               maxLength={160}
             />
           </Field>
@@ -1129,7 +1156,7 @@ function CreateCampaign({
         </div>
         <div className="modal-foot">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" primary disabled={!name.trim() || !client}>
+          <Button type="submit" primary disabled={creating || !name.trim() || !client}>
             Create draft
           </Button>
         </div>

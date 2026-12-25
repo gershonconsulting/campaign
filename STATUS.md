@@ -12,7 +12,7 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ built and tested, ❌ not installed
+## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
 - ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
   competitors, writing style. "Correct" / "Needs changes" per section; editing the text cancels the verdict.
 - ✅ A campaign targets one ideal customer. It starts only when that one and the value proposition are confirmed.
@@ -21,18 +21,24 @@ Last updated: 2026-12-25
   Unconfirmed sections are not used. 40 requests a day per workspace. Model claude-opus-5-6, fallback
   claude-opus-4-8 named explicitly. Never use Fable (Olivier), so never `fallbacks: "default"`.
 - ✅ Onboarding (`#onboarding`): what you sell, who you sell to, Radar status.
-- ❌ To install: migrations 202612260002 and 003, functions campaign-api and campaign-writer, then the site.
+- ✅ Migrations 202612260002 and 003 installed 2026-12-25; functions campaign-api and campaign-writer pinned to the merge commit.
 - ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
 - ❌ The writer has only been tested with simulated answers, not against the real Claude API.
 
-## Settings clean-up (2026-12-25, asked by Olivier) ✅ built and tested, ❌ not published
+## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
   and Blacklist are gone from the screen; their data and the blacklist check before sending stay.
 - ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
   source. It never touches running campaigns or the Radar feed.
-- ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (❌ function to redeploy).
+- ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (✅ redeployed; off in Settings today).
 - ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
   nothing edited in the app was ever saved, including "Stop all sending".
+
+## Campaign numbers (2026-12-25, Olivier: "All campaigns have a number first")
+- ✅ The 7 campaigns in Campaign renamed in the database: 26 Radar Prospects and 28 Radar Bridges keep
+  their Botdog numbers; Pilot 01 is 74; AgentDisco 01 to 04 are 75 to 78 (73 was Botdog's highest).
+- ✅ New and duplicated campaigns get the next number (`src/numbering.ts`; migration 202612250004 covers
+  campaigns created directly on the engine, installed 2026-12-25 with Olivier's OK).
 
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
