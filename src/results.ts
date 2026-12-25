@@ -20,9 +20,18 @@ export type ResultCampaign = {
   last_at: string | null;
   synced_at: string | null;
   todo: number;
+  /** Kept, but off the screens. Missing until the database reports it. */
+  hidden?: boolean;
 };
 export type Daily = { c: string; d: string; i: number; a: number; m: number; r: number };
 export type Results = { generated_at: string; campaigns: ResultCampaign[]; daily: Daily[] };
+/** What the dashboard and the campaign list show: hidden campaigns and their numbers are left out.
+ * Follow-ups are a separate list and keep everyone who replied. */
+export function visible(r: Results): Results {
+  const campaigns = r.campaigns.filter((c) => !(c.hidden ?? c.source === 'botdog'));
+  const ids = new Set(campaigns.map((c) => c.id));
+  return { ...r, campaigns, daily: r.daily.filter((d) => ids.has(d.c)) };
+}
 export type FollowUp = {
   id: string;
   source: 'campaign' | 'botdog';
@@ -41,6 +50,7 @@ export type FollowUp = {
   fit?: Level | null;
   interest?: Level | null;
   reason?: string | null;
+  fit_from?: 'radar' | 'title' | 'no_target' | null;
   fit_by_hand?: boolean;
   interest_by_hand?: boolean;
   can_rate?: boolean;
@@ -56,6 +66,11 @@ export const REASON_LABEL: Record<string, string> = {
   selling: 'Selling something to you',
   greeting: 'Greeting only',
   unreadable: 'The conversation could not be read',
+};
+export const FIT_LABEL: Record<string, string> = {
+  radar: "Profile compared with Gershon's ICP in Radar",
+  title: "Job title compared with Gershon's ICP in Radar",
+  no_target: 'This campaign has no target customer to compare with yet',
 };
 /** '' matches everyone, 'none' the people without a rating. */
 export const hasLevel = (value: Level | null | undefined, wanted: string) =>
@@ -164,6 +179,39 @@ export function buckets(daily: Daily[], from: string, to: string, campaign = '')
     ((b.i += x.i), (b.a += x.a), (b.m += x.m), (b.r += x.r));
   }
   return [...out.values()];
+}
+
+export type Report = 'week' | 'month';
+export type Period = { from: string; to: string; prevFrom: string; prevTo: string; open: boolean };
+/** The day in New York, which is how the daily numbers are counted. */
+export const newYorkDay = (at: string | Date) =>
+  new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+/** A week (Monday to Sunday) or a month, `back` periods before the current one, and the period to
+ * compare it with. The current period stops at yesterday and is compared with the same days of the
+ * one before. Null when it has no full day yet. */
+export function reportPeriod(kind: Report, back: number, now = new Date()): Period | null {
+  const today = newYorkDay(now);
+  const add = (s: string, days: number) => {
+    const d = new Date(`${s}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const start = (b: number) => {
+    const d = new Date(`${today}T12:00:00Z`);
+    if (kind === 'week') return add(today, -((d.getUTCDay() + 6) % 7) - 7 * b);
+    d.setUTCMonth(d.getUTCMonth() - b, 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const from = start(back),
+    prevFrom = start(back + 1),
+    prevEnd = add(from, -1);
+  if (back > 0)
+    return { from, to: add(start(back - 1), -1), prevFrom, prevTo: prevEnd, open: false };
+  const to = add(today, -1);
+  if (to < from) return null;
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+  const same = add(prevFrom, days);
+  return { from, to, prevFrom, prevTo: same < prevEnd ? same : prevEnd, open: true };
 }
 
 /** One plain sentence: how this campaign compares with all campaigns together. */

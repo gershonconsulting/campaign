@@ -1,6 +1,12 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-25
 
+## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
+- `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and
+  the list; nothing is deleted. Follow-ups, ratings and numbering still use everything. Migration 202612260007.
+- Shown: 26, 28, 75, 76, 77, and 78 until Olivier decides. Hidden: 74 Pilot 01 (paused) and every Botdog campaign.
+- Botdog 5, 17, 18, 27, 34, 73: visits and invitations paused through its API, messages go on. 26 and 28: fully paused.
+
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
 - ✅ Three list types: own Radar (dynamic), CSV (static), Sales Navigator URL (dynamic).
@@ -12,10 +18,19 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
+## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well", PR #39)
+- ✅ Manage > Reports (`src/Reports.tsx`): weekly and monthly, our own campaigns only (Olivier's choice on
+  2026-12-25: no Botdog, no hidden campaigns), from the results the app already loads. No database change. The Reports section in Settings stays.
+- Weeks run Monday to Sunday and open on the last full week. The current month stops at yesterday and is compared
+  with the same days of the month before (`reportPeriod` in `src/results.ts`, tests/reports.test.ts).
+
 ## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ live 2026-12-25 (Olivier's OK)
 - ✅ Interest: Pulse's keyword rules (`_shared/pulse/`, copied from Pulse 5.16.1) plus a few phrases for answers
   they left at Medium (`_shared/rating.ts`). Pulse's AI fallback is not included: Campaign has no key for it.
-- ✅ Fit: Pulse has no automatic Fit, so Radar's grade is used (A High, B Medium, C/D Low), else the job title.
+- Rules (Olivier, 2026-12-25): "Interest is based on the response we get from the prospect", "Fit is based on the match between the ICP and the profile".
+- Fit today: Gershon's ICP in Radar (Radar's grade, else the job title); none for campaigns Radar does not feed. The screen shows the source.
+- ❌ Fit against the campaign's own target: needs the ideal customers in Knowledge and `ANTHROPIC_API_KEY`.
+- Interest is read in Botdog when the reply is unread and nothing was sent since, else on LinkedIn.
 - ✅ No message text stored; the reason is one word from a fixed list. A rating set by hand always wins.
 - Last 30 days only; older replies get Fit only. At most 30 people a day (its share of Unipile's 100 a day),
   starting 2026-12-26 10:10 AM New York: 2 of about 50 were rated before the daily limit was reached.

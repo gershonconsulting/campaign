@@ -22,10 +22,12 @@ import {
   profileUrl,
   rate,
   REASON_LABEL,
+  FIT_LABEL,
   STATE_LABEL,
   STATUS_LABEL,
   sum,
   verdict,
+  visible as onScreen,
   type Bucket,
   type FollowUp,
   type Level,
@@ -139,7 +141,7 @@ const day = (v: string | null) =>
   v
     ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : '–';
-const n = (v: number) => v.toLocaleString('en-US');
+export const n = (v: number) => v.toLocaleString('en-US');
 const PERIODS = [
   { value: '7', label: 'Last 7 days' },
   { value: '30', label: 'Last 30 days' },
@@ -147,7 +149,7 @@ const PERIODS = [
   { value: '365', label: 'Last 12 months' },
 ];
 
-function Gate({ children }: { children: (data: Results) => ReactNode }) {
+export function Gate({ children }: { children: (data: Results) => ReactNode }) {
   const { data, error } = useResults();
   if (data) return <>{children(data)}</>;
   if (error)
@@ -164,7 +166,7 @@ function Gate({ children }: { children: (data: Results) => ReactNode }) {
     />
   );
 }
-function Heading({
+export function Heading({
   title,
   description,
   children,
@@ -352,9 +354,7 @@ function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
     ? 'Set by hand'
     : kind === 'interest'
       ? REASON_LABEL[p.reason || ''] || 'Not rated yet'
-      : value
-        ? 'From your target profile in Radar'
-        : 'No job title to rate';
+      : FIT_LABEL[p.fit_from || ''] || 'No job title to compare';
   const tone = `rating ${(value || 'none').toLowerCase()}`;
   if (!p.can_rate)
     return (
@@ -380,7 +380,13 @@ function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
   );
 }
 
-function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCampaign?: boolean }) {
+export function PeopleLinks({
+  list,
+  showCampaign = true,
+}: {
+  list: FollowUp[];
+  showCampaign?: boolean;
+}) {
   const { setDone, helper } = useResults();
   const [reading, setReading] = useState<FollowUp | null>(null);
   return (
@@ -453,8 +459,9 @@ export function Dashboard({
         {children}
       </Heading>
       <Gate>
-        {(data) => {
-          const from = daysAgo(Number(days)),
+        {(all) => {
+          const data = onScreen(all),
+            from = daysAgo(Number(days)),
             to = daysAgo(1),
             t = sum(data.daily, from, to),
             before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
@@ -540,7 +547,8 @@ export function CampaignResultsList({ navigate }: { navigate: (p: string) => voi
     [search, setSearch] = useState('');
   return (
     <Gate>
-      {(data) => {
+      {(all) => {
+        const data = onScreen(all);
         const inTab = (t: string) =>
           data.campaigns.filter((c) =>
             t === 'All' ? c.status !== 'archived' : c.status === t.toLowerCase(),
@@ -638,7 +646,7 @@ export function CampaignResults({ id }: { id: string }) {
                 </a>
               )}
             </div>
-            <p className="verdict">{verdict(c, data.campaigns)}</p>
+            <p className="verdict">{verdict(c, onScreen(data).campaigns)}</p>
             <div className="stats-grid">
               <Tile
                 label="Contacts"
@@ -925,6 +933,10 @@ export function FollowUps() {
                 options={levelOptions('interest')}
               />
             </div>
+            <p className="muted">
+              Interest comes from the prospect's last answer. Fit compares the profile with the ICP;
+              until campaigns have their own target customer, that is Gershon's ICP in Radar.
+            </p>
             <Panel title={`${n(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
               <PeopleLinks list={list.slice(0, limit)} />
               {!list.length && (
