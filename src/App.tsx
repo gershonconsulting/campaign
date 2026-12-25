@@ -577,7 +577,7 @@ export default function App() {
               change((d) => ({ ...d, campaigns: [...d.campaigns, clone] }));
               setCopying(null);
               navigate(`campaigns/${clone.id}`);
-              notify('Draft created. Review the messages, then add prospects.');
+              notify('Draft created. Its messages are under Sequence; add prospects to start.');
             }}
           />
         )}
