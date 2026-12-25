@@ -51,8 +51,10 @@ Last updated: 2026-12-24
   SEND_INVITATION paused through its API (`POST /v1/campaigns/{id}/pause-activities`); messages stay on.
 - ✅ Running: Pilot 01 (5 invitations waiting) and Radar Bridges (cf3f022a). First sends: Friday
   2026-12-25, 8:30 AM New York. AgentDisco 04 starts 2027-01-04, 9 AM.
-- ❌ Radar Prospects (add2f055) is still a draft: start it after 5 Bridges invitations went through, and
-  first remove anyone Botdog invited since 2026-12-24.
+- ✅ 2026-12-25: first invitations accepted by LinkedIn: 12 sent (9 Bridges, 3 Pilot 01), 1 person refused
+  (invited in the past 3 weeks). Radar Prospects (add2f055) started the same morning.
+- ✅ Botdog's daily invitation limit lowered from 40 to 28 (Olivier).
+- ❌ Refusals about one person count towards "two in a row pause the account"; only account-wide ones should.
 - If LinkedIn refuses: pause both in Campaign, then resume the Botdog activities and the cron job.
 - LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
   120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
