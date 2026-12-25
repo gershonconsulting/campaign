@@ -1,5 +1,5 @@
 /** Copies results of earlier campaigns from Botdog's API. Read-only: only GET.
- * Message texts are never requested nor stored. */
+ * The campaign's own sequence is copied; what people wrote is never requested nor stored. */
 type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 type Get = (path: string, key: string) => Promise<any>;
 const STATUS: Record<string, string> = {
@@ -43,6 +43,67 @@ export function slices(from: string, to: string, days = 85): [string, string][] 
   const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
   for (let t = Date.parse(from); t <= Date.parse(to); t += days * 86400000)
     out.push([iso(t), iso(Math.min(t + (days - 1) * 86400000, Date.parse(to)))]);
+  return out;
+}
+
+const KINDS: Record<string, string> = {
+  PROFILE_VISIT: 'visit',
+  SEND_INVITATION: 'invite',
+  WAIT_FOR_INVITATION_RESPONSE: 'acceptance',
+  SEND_MESSAGE: 'message',
+  SEND_INMAIL: 'inmail',
+};
+// The path most people follow comes first; the others are shown under their own title.
+const MAIN = ['is_not_connected', 'invitation_accepted', 'validated', 'is_connected'];
+const PATHS: Record<string, string> = {
+  is_connected: 'Already connected',
+  is_pending: 'Invitation already pending',
+  is_not_connected: 'Not connected',
+  expired: 'Invitation not accepted',
+  rejected: 'Rejected by the review',
+};
+
+/** Botdog's step graph -> a readable list: the main path, then each other path. */
+export function sequenceSteps(graph: any) {
+  const nodes = new Map<number, any>((graph?.steps || []).map((s: any) => [s.id, s]));
+  const seen = new Set<number>(),
+    out: Record<string, unknown>[] = [],
+    queue: { id: number | null; path: string; hours: number }[] = [
+      { id: graph?.firstStep ?? null, path: '', hours: 0 },
+    ];
+  while (queue.length) {
+    let { id, path, hours } = queue.shift()!;
+    while (id != null && nodes.has(id) && !seen.has(id)) {
+      seen.add(id);
+      const node = nodes.get(id),
+        m = node.metadata || {};
+      if (node.stepType === 'SLEEP')
+        hours +=
+          (Number(m.value) || 0) *
+          ({ MINUTES: 1 / 60, DAYS: 24, WEEKS: 168 }[m.unit as string] ?? 1);
+      else {
+        const type = KINDS[node.stepType] || 'other';
+        out.push({
+          type,
+          hours: type === 'acceptance' ? Math.round((m.waitTimeInMs || 0) / 3600000) : hours,
+          text: String(m.message || '').trim(),
+          ...(m.subjectLine ? { subject: String(m.subjectLine) } : {}),
+          ...(type === 'other' ? { label: String(node.label || node.stepType) } : {}),
+          ...(m.documentIds?.length ? { attachment: true } : {}),
+          ...(path ? { path } : {}),
+        });
+        if (type !== 'acceptance') hours = 0;
+      }
+      if (node.choice) {
+        const open = Object.entries(node.choice as Record<string, number | null>)
+          .filter(([, to]) => to != null)
+          .sort(([a], [b]) => (MAIN.indexOf(a) + 1 || 99) - (MAIN.indexOf(b) + 1 || 99));
+        for (const [key, to] of open.slice(1))
+          queue.push({ id: to, path: PATHS[key] || key.replace(/_/g, ' '), hours });
+        id = open[0]?.[1] ?? null;
+      } else id = node.next ?? null;
+    }
+  }
   return out;
 }
 
@@ -129,6 +190,11 @@ export async function syncHistory(rpc: Rpc, get: Get = botdogGet, today = new Da
               messages: d.messagesSent,
               replies: d.messagesReplied,
             })),
+          });
+          await rpc('campaign_history_steps', {
+            p_workspace: workspace,
+            p_campaign: c.id,
+            p_steps: sequenceSteps(await get(`campaigns/${c.id}/sequence`, key)),
           });
           updated++;
         } catch (error) {

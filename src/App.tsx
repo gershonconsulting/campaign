@@ -39,6 +39,7 @@ import {
   type Data,
   type Campaign,
   type Sender,
+  type Step,
   type Person,
   type Client,
   uid,
@@ -56,6 +57,7 @@ import {
   isLocal,
   supabase,
   providerAction,
+  campaignMessages,
   openAccess,
   invited,
   results,
@@ -74,8 +76,9 @@ import {
   useResults,
 } from './Results';
 import Reports from './Reports';
-import { followUpStatus } from './results';
+import { followUpStatus, type ResultCampaign } from './results';
 import { campaignNumber, keepNumber, nextNumber, withNumber } from './numbering';
+import { draftFrom, editableSteps } from './duplicate';
 import Sequence from './Sequence';
 import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
 import { campaignProblem, knowledgeProblem } from './knowledge';
@@ -89,6 +92,7 @@ import ProspectLists from './ProspectLists';
 import Team from './Team';
 import type { Access } from './team';
 import { exportCsv } from './export';
+type Copying = { name: string; steps: Step[]; notes: string[]; from?: Campaign };
 type Change = (fn: (d: Data) => Data) => void;
 const date = (v: string) =>
   v ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
@@ -128,6 +132,7 @@ export default function App() {
     [toast, setToast] = useState(''),
     [importId, setImportId] = useState(''),
     [create, setCreate] = useState(false),
+    [copying, setCopying] = useState<Copying | null>(null),
     [mobile, setMobile] = useState(false),
     [saving, setSaving] = useState(false),
     [access, setAccess] = useState<Access | null>(null);
@@ -310,19 +315,23 @@ export default function App() {
   }
   async function duplicate(c: Campaign) {
     const name = await numbered(`${c.name} (copy)`);
-    if (!name) return;
-    const clone = {
-      ...structuredClone(c),
-      id: uid(),
-      name,
-      status: 'Draft' as const,
-      startedAt: undefined,
-      createdAt: new Date().toISOString(),
-      steps: c.steps.map((s) => ({ ...s, id: uid() })),
-    };
-    change((d) => ({ ...d, campaigns: [...d.campaigns, clone] }));
-    navigate(`campaigns/${clone.id}`);
-    notify('Duplicated as a draft. Add prospects to start.');
+    if (name) setCopying({ name, steps: c.steps, notes: [], from: c });
+  }
+  /** Any campaign in the results list, including the earlier ones sent with Botdog. */
+  async function duplicateResult(c: ResultCampaign) {
+    const own = latest.current?.campaigns.find((x) => x.id === c.app_campaign_id);
+    if (own) return duplicate(own);
+    try {
+      const m = await campaignMessages(c.id);
+      if (!m?.steps?.length) {
+        notify('The messages of this campaign are not available yet. Try again in a few minutes.');
+        return;
+      }
+      const name = await numbered(`${c.name} (copy)`);
+      if (name) setCopying({ name, ...editableSteps(m) });
+    } catch (e) {
+      notify(`The campaign could not be duplicated: ${(e as Error).message}`);
+    }
   }
   const contentProps = { data, change, navigate, notify };
   return (
@@ -499,13 +508,14 @@ export default function App() {
                 </Button>
               </Dashboard>
             ) : page.startsWith('results/') ? (
-              <CampaignResults key={page} id={page.slice(8)} />
+              <CampaignResults key={page} id={page.slice(8)} onDuplicate={duplicateResult} />
             ) : ['campaigns', 'contacts'].includes(page) ? (
               <Campaigns
                 {...contentProps}
                 onCreate={() => setCreate(true)}
                 onLifecycle={lifecycle}
                 onDuplicate={duplicate}
+                onDuplicateResult={duplicateResult}
                 onImport={setImportId}
               />
             ) : page === 'inbox' ? (
@@ -552,6 +562,24 @@ export default function App() {
               ×
             </button>
           </div>
+        )}
+        {copying && (
+          <DuplicateCampaign
+            copying={copying}
+            onClose={() => setCopying(null)}
+            onCreate={(name) => {
+              const clone = draftFrom(
+                latest.current!,
+                keepNumber(name, copying.name),
+                copying.steps,
+                copying.from,
+              );
+              change((d) => ({ ...d, campaigns: [...d.campaigns, clone] }));
+              setCopying(null);
+              navigate(`campaigns/${clone.id}`);
+              notify('Draft created. Its messages are under Sequence; add prospects to start.');
+            }}
+          />
         )}
         {create && (
           <CreateCampaign
@@ -850,6 +878,7 @@ function Campaigns({
   onCreate,
   onLifecycle,
   onDuplicate,
+  onDuplicateResult,
   onImport,
   change,
   notify,
@@ -857,6 +886,7 @@ function Campaigns({
   onCreate: () => void;
   onLifecycle: (c: Campaign, s: Campaign['status']) => void;
   onDuplicate: (c: Campaign) => void;
+  onDuplicateResult: (c: ResultCampaign) => void;
   onImport: (id: string) => void;
 }) {
   const [search, setSearch] = useState(''),
@@ -880,7 +910,7 @@ function Campaigns({
           Create campaign
         </Button>
       </Heading>
-      <CampaignResultsList navigate={navigate} />
+      <CampaignResultsList navigate={navigate} onDuplicate={onDuplicateResult} />
       {!!drafts.length && (
         <>
           <h2 className="drafts-title">Drafts and campaigns built in this app</h2>
@@ -1096,6 +1126,58 @@ function exportContacts(data: Data, campaignId: string) {
         skipReason: e.skipReason,
       };
     }),
+  );
+}
+function DuplicateCampaign({
+  copying,
+  onClose,
+  onCreate,
+}: {
+  copying: Copying;
+  onClose: () => void;
+  onCreate: (name: string) => void;
+}) {
+  const [name, setName] = useState(copying.name.slice(0, 160));
+  const texts = copying.steps.filter((s) => ['message', 'inmail'].includes(s.type)).length;
+  return (
+    <Modal title="Duplicate campaign" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          onCreate(name);
+        }}
+      >
+        <div className="modal-body">
+          <Field label="Name of the new campaign">
+            <input
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={160}
+            />
+          </Field>
+          <p>
+            The new draft gets the same sequence, with {texts} message{texts === 1 ? '' : 's'} you
+            can edit. Prospects are not copied, and nothing is sent until you start it.
+          </p>
+          {!!copying.notes.length && (
+            <ul className="copy-notes">
+              {copying.notes.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="modal-foot">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" primary disabled={!name.trim()}>
+            <Copy size={15} />
+            Create draft
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 function CreateCampaign({

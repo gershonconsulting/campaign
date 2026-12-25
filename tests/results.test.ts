@@ -15,6 +15,7 @@ import {
 import {
   BotdogError,
   profileSlug,
+  sequenceSteps,
   slices,
   syncHistory,
 } from '../supabase/functions/_shared/history.ts';
@@ -70,6 +71,45 @@ test('long campaigns are read in slices of less than 90 days, without gaps', () 
   for (let i = 1; i < s.length; i++)
     assert.equal(Date.parse(s[i][0]) - Date.parse(s[i - 1][1]), 86400000);
   assert.deepEqual(slices('2026-12-24', '2026-12-24'), [['2026-12-24', '2026-12-24']]);
+});
+
+test('a Botdog step graph becomes a main path and titled side paths', () => {
+  const msg = (id: number, message: string, next: number | null) => ({
+    id,
+    stepType: 'SEND_MESSAGE',
+    metadata: { message },
+    next,
+  });
+  const steps = sequenceSteps({
+    firstStep: 1,
+    steps: [
+      {
+        id: 1,
+        stepType: 'PROFILE_VISIT',
+        choice: { is_pending: null, is_connected: 7, is_not_connected: 2 },
+      },
+      { id: 2, stepType: 'SEND_INVITATION', metadata: { message: '' }, next: 3 },
+      {
+        id: 3,
+        stepType: 'WAIT_FOR_INVITATION_RESPONSE',
+        metadata: { waitTimeInMs: 1209600000 },
+        choice: { expired: null, invitation_accepted: 4 },
+      },
+      { id: 4, stepType: 'SLEEP', metadata: { unit: 'DAYS', value: 2 }, next: 5 },
+      msg(5, ' first ', 6),
+      msg(6, 'second', 1), // a loop must not hang
+      msg(7, 'known', null),
+    ],
+  });
+  assert.deepEqual(steps, [
+    { type: 'visit', hours: 0, text: '' },
+    { type: 'invite', hours: 0, text: '' },
+    { type: 'acceptance', hours: 336, text: '' },
+    { type: 'message', hours: 48, text: 'first' },
+    { type: 'message', hours: 0, text: 'second' },
+    { type: 'message', hours: 0, text: 'known', path: 'Already connected' },
+  ]);
+  assert.deepEqual(sequenceSteps({ firstStep: null, steps: [] }), []);
 });
 
 test('periods, bars and rates', () => {
@@ -129,6 +169,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612250001_campaign_results',
     '202612250030_campaign_botdog_chats',
     '202612260007_campaign_hidden',
+    '202612260020_campaign_messages',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -223,6 +264,18 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
           profileVisits: 30,
         },
       };
+    if (path.endsWith('/sequence'))
+      return {
+        firstStep: 1,
+        steps: [
+          {
+            id: 1,
+            stepType: 'SEND_MESSAGE',
+            metadata: { message: 'Hi {{firstName | there}}' },
+            next: null,
+          },
+        ],
+      };
     if (path.startsWith('analytics'))
       return {
         data: [
@@ -300,6 +353,28 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     assert.deepEqual([p.total, p.rows[0].thread, p.steps.length], [1, 'CLASSIC_2-abc', 1]);
   });
 
+  await t.test('the messages of both kinds of campaign can be read, and per person', async () => {
+    assert.deepEqual((await rpc('campaign_messages', { p_campaign: old })).steps, [
+      { type: 'message', hours: 0, text: 'Hi {{firstName | there}}' },
+    ]);
+    const m = await rpc('campaign_messages', { p_campaign: c });
+    assert.deepEqual(m.steps, [{ type: 'message', hours: 0, text: 'Hello {{first_name|there}}' }]);
+    const [mine] = await rpc('campaign_person_messages', { p_contact: ct });
+    assert.deepEqual([mine.text, mine.sent_at], ['Hello Fake1', null]);
+    // Own text wins; a text that cannot be filled in is shown as written.
+    for (const [own, shown] of [
+      ['Dear {{first_name}}', 'Dear Fake1'],
+      ['Dear {{company}}', 'Dear {{company}}'],
+    ]) {
+      await q('update campaign_engine.campaign_contacts set step_overrides=$1 where id=$2', [
+        JSON.stringify({ 0: own }),
+        ct,
+      ]);
+      assert.equal((await rpc('campaign_person_messages', { p_contact: ct }))[0].text, shown);
+    }
+    assert.equal((await rpc('campaign_messages', { p_campaign: c })).personalised, 1);
+  });
+
   await t.test('follow-ups can be closed, and stay closed after a refresh', async () => {
     let f = await rpc('campaign_followups');
     assert.deepEqual(
@@ -341,6 +416,9 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       0,
     );
     await assert.rejects(rpc('campaign_people', { p_campaign: c }), /Unknown campaign/);
+    for (const id of [c, old])
+      await assert.rejects(rpc('campaign_messages', { p_campaign: id }), /Unknown campaign/);
+    await assert.rejects(rpc('campaign_person_messages', { p_contact: ct }), /Unknown person/);
     await as(randomUUID());
     for (const f of ['campaign_results', 'campaign_followups'])
       await assert.rejects(rpc(f), /membership/);
@@ -351,11 +429,14 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       'campaign_history_list(uuid,jsonb,int)',
       'campaign_history_save(uuid,uuid,jsonb,jsonb)',
       'campaign_history_replies(uuid,jsonb)',
+      'campaign_history_steps(uuid,uuid,jsonb)',
       'campaign_history_chats_due(uuid,int)',
       'campaign_history_chats_save(uuid,jsonb)',
       'campaign_engine_reply(uuid,text,text,text,timestamptz)',
     ])
       for (const r of ['anon', 'authenticated']) assert.equal(await may(r, f), false, f);
+    for (const f of ['campaign_messages(uuid)', 'campaign_person_messages(uuid)'])
+      assert.deepEqual([await may('anon', f), await may('authenticated', f)], [false, true]);
     assert.equal(await may('anon', 'campaign_results()'), false);
     assert.equal(await may('authenticated', 'campaign_results()'), true);
   });
