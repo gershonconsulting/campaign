@@ -3290,3 +3290,6 @@ a.stat-card.link:hover {
   margin: 0 auto;
   padding: 28px 24px 60px;
 }
+.settings-layout form > p.muted {
+  margin: 0 0 16px;
+}
