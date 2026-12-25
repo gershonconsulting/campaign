@@ -53,6 +53,8 @@ Last updated: 2026-12-25
   and Blacklist are gone from the screen; their data and the blacklist check before sending stay.
 - ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
   source. It never touches running campaigns or the Radar feed.
+- ✅ LinkedIn account is a section of Settings (`#settings/linkedin`), no longer a menu item (Olivier, 2026-12-25).
+  `#senders` still opens it: LinkedIn's sign-in returns there.
 - ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (✅ redeployed; off in Settings today).
 - ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
   nothing edited in the app was ever saved, including "Stop all sending".

@@ -104,9 +104,18 @@ const navItems = [
   ['contacts', 'Contacts', Users],
   ['inbox', 'Follow-ups', Inbox],
   ['knowledge', 'Knowledge', BookOpen],
-  ['senders', 'LinkedIn accounts', UserRound],
   ['settings', 'Settings', Settings],
 ] as const;
+/** Settings sections by address. #senders is the former LinkedIn accounts page: LinkedIn's
+ * sign-in returns there, so it keeps opening the same thing. */
+const settingsTab = (page: string) =>
+  page === 'senders'
+    ? 'linkedin'
+    : page === 'settings'
+      ? 'general'
+      : page.startsWith('settings/')
+        ? page.slice(9)
+        : '';
 export default function App() {
   const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(''),
@@ -356,7 +365,12 @@ export default function App() {
           <div className="nav-label">MANAGE</div>
           <nav>
             {navItems.slice(4).map(([key, label, Icon]) => (
-              <a href={`#${key}`} key={key} className={page === key ? 'active' : ''}>
+              <a
+                href={`#${key}`}
+                key={key}
+                className={(settingsTab(page) ? 'settings' : page) === key ? 'active' : ''}
+                onClick={() => setMobile(false)}
+              >
                 <Icon size={19} />
                 <span>{label}</span>
               </a>
@@ -408,7 +422,9 @@ export default function App() {
                     ? 'Campaigns'
                     : page === 'onboarding'
                       ? 'Get started'
-                      : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
+                      : settingsTab(page)
+                        ? 'Settings'
+                        : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
                 </strong>
                 {selected && (
                   <>
@@ -500,10 +516,8 @@ export default function App() {
                 beforeRequest={() => pending.current}
                 onCreate={() => setCreate(true)}
               />
-            ) : page === 'senders' ? (
-              <Senders {...contentProps} />
-            ) : page === 'settings' ? (
-              <SettingsView {...contentProps} access={access} />
+            ) : settingsTab(page) ? (
+              <SettingsView {...contentProps} access={access} section={settingsTab(page)} />
             ) : (
               <Empty
                 title="Page not found"
@@ -1854,10 +1868,8 @@ function Senders({ data, change, notify }: Props) {
   }
   return (
     <>
-      <Heading
-        title="LinkedIn accounts"
-        description="Manage your senders, working hours, and daily sending limits."
-      >
+      <div className="row spread section-intro">
+        <p className="muted">Your LinkedIn account, its working hours, and its daily limits.</p>
         {step !== 'connected' && (
           <Button primary onClick={connect} disabled={busy}>
             {step === 'reconnect' ? <RefreshCw size={16} /> : <Plus size={16} />}
@@ -1868,7 +1880,7 @@ function Senders({ data, change, notify }: Props) {
                 : 'Connect LinkedIn account'}
           </Button>
         )}
-      </Heading>
+      </div>
       <LiveSenders
         live={live}
         error={error}
@@ -2038,26 +2050,34 @@ function SettingsView({
   notify,
   navigate,
   access,
-}: Props & { access: Access | null }) {
-  const [tab, setTab] = useState('General');
+  section,
+}: Props & { access: Access | null; section: string }) {
+  const tabs = [
+    ['general', 'General'],
+    ['linkedin', 'LinkedIn account'],
+    ...(!isLocal && access && access.role !== 'viewer' ? [['team', 'Team']] : []),
+    ['reports', 'Reports'],
+  ];
+  const tab = tabs.some(([key]) => key === section) ? section : 'general';
   const set = (v: Partial<Data['settings']>) =>
     change((d) => ({ ...d, settings: { ...d.settings, ...v } }));
   return (
     <>
-      <Heading title="Settings" description="Your workspace, sending controls, and reports." />
+      <Heading title="Settings" description="Your workspace, LinkedIn account, and reports." />
       <div className="tabs">
-        {[
-          'General',
-          ...(!isLocal && access && access.role !== 'viewer' ? ['Team'] : []),
-          'Reports',
-        ].map((t) => (
-          <button className={tab === t ? 'active' : ''} key={t} onClick={() => setTab(t)}>
-            {t}
+        {tabs.map(([key, label]) => (
+          <button
+            className={tab === key ? 'active' : ''}
+            key={key}
+            onClick={() => navigate(key === 'general' ? 'settings' : `settings/${key}`)}
+          >
+            {label}
           </button>
         ))}
       </div>
-      {tab === 'Team' && <Team workspace={access!.workspace} notify={notify} />}
-      {tab === 'General' && (
+      {tab === 'linkedin' && <Senders {...{ data, change, notify, navigate }} />}
+      {tab === 'team' && <Team workspace={access!.workspace} notify={notify} />}
+      {tab === 'general' && (
         <div className="settings-layout">
           <Panel title="Workspace preferences">
             <Field label="Default timezone">
@@ -2101,7 +2121,7 @@ function SettingsView({
           </Panel>
         </div>
       )}
-      {tab === 'Reports' && (
+      {tab === 'reports' && (
         <div className="settings-layout">
           <Panel title="Daily report">
             <YesNo
