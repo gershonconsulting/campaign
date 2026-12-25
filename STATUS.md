@@ -12,17 +12,8 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Campaign onboarding: value proposition and ICP (2026-12-24) ✅ built and tested, ❌ not installed
-- ✅ Knowledge page + Brief as first campaign step (`src/knowledge.ts`, `src/Knowledge.tsx`). Same field
-  names and validation states as the client record in kyc.gershon.ai (draft, validated_internal, validated_client).
-- ✅ Rule: no campaign starts from the app until value proposition, industries, size/geography and personas
-  are filled in and validated. Checked in the app and in `campaign-api`. An edit makes the record a draft again.
-  Campaigns started directly on the engine are not checked.
-- ✅ Stored per client in the workspace data (`knowledge`); no new table.
-- ❗ Found while testing: `campaign_save` always failed ("old_c is ambiguous"), so nothing edited in the app
-  was ever saved. Fix: migration 202612250003. ❌ Needs Olivier's OK (database), then `campaign-api`, then the site.
-- ❌ No live link with KYC yet: it has no platform key, no value proposition for any client, and no record
-  for Gershon, Duke or the other first users.
+## App icon (2026-12-24, picture supplied by Olivier)
+- ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
 
 ## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
 - ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
@@ -51,14 +42,31 @@ Last updated: 2026-12-24
   sends 23–37 invitations a day from Olivier's own account.
 - ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
 - ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
-- ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
+- ❌ Contacts shows only prospects added in the app.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
+
+## Radar campaigns out of Botdog (2026-12-24, Olivier: "1" and "all campaigns resumed today")
+- ✅ PR #21 merged and its migration 202612250002 installed. Sending on; 12 invitations a day.
+- ✅ Cron job radar-botdog-push switched off (kept, inactive). Botdog 26 and 28: PROFILE_VISIT and
+  SEND_INVITATION paused through its API (`POST /v1/campaigns/{id}/pause-activities`); messages stay on.
+- ✅ Running: Pilot 01 (5 invitations waiting) and Radar Bridges (cf3f022a). First sends: Friday
+  2026-12-25, 8:30 AM New York. AgentDisco 04 starts 2027-01-04, 9 AM.
+- ✅ 2026-12-25: first invitations accepted by LinkedIn: 12 sent (9 Bridges, 3 Pilot 01), 1 person refused
+  (invited in the past 3 weeks). Radar Prospects (add2f055) started the same morning.
+- ✅ Botdog's daily invitation limit lowered from 40 to 28 (Olivier).
+- ✅ Refusals about one person no longer count towards the account pause (migration 202612250003,
+  installed 2026-12-25 with Olivier's OK). Unknown reasons still count.
+- If LinkedIn refuses: pause both in Campaign, then resume the Botdog activities and the cron job.
+- LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
+  120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
+- Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
+- Pending invitations are not withdrawn automatically (Botdog did after 30 days).
 
 ## Connect LinkedIn step (2026-12-24, Olivier's option 97)
 - ✅ A connected account shows "Connected" and no connect button; a lost session shows "Reconnect",
   which signs the same account in again. The server also refuses to send a connected user to Unipile.
-- ❌ Own address auth.gershon.ai for Unipile's sign-in page: CNAME auth -> auth.unipile.com, verify and
-  enable it in the Unipile v2 dashboard, then set the secret UNIPILE_AUTH_DOMAIN=auth.gershon.ai.
+- ✅ Unipile's sign-in page is on auth.gershon.ai with Campaign branding: CNAME auth -> auth.unipile.com
+  (Cloudflare, DNS only: keep the proxy off), verified and activated in the Unipile v2 dashboard.
 
 ## Sign in with LinkedIn (2026-12-24)
 - ✅ Built: LinkedIn button (appears by itself once the provider is on in Supabase Auth);
@@ -111,9 +119,7 @@ Last updated: 2026-12-24
 
 ## Campaigns on the engine (2026-12-17, end of day)
 - AgentDisco 01 / 02 / 03: completed; 38 messages sent, 0 send errors, 1 lookup failed.
-- Pilot 01 (Radar ICP, 5 prospects): paused; 0 invitations sent (refused, rate limited);
-  ❌ one diagnostic attempt still to run; its 5 names are off the allow-list.
-- ❌ Close-out pending: sending still on, message limit 40 (back to 20), pilot mode off.
+- Pilot 01 (Radar ICP, 5 prospects): resumed 2026-12-24; 0 invitations sent on 12-17 (refused, rate limited).
 
 ## Open ❌
 - ❌ Move the engine from Radar to its own Supabase project later.

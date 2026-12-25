@@ -185,14 +185,9 @@ hr {
   letter-spacing: -0.04em;
 }
 .brand-mark {
-  display: inline-flex;
+  display: block;
   width: 38px;
   height: 38px;
-  align-items: center;
-  justify-content: center;
-  background: var(--red);
-  border-radius: 10px;
-  color: white;
   flex: none;
 }
 .brand small {
@@ -2696,7 +2691,6 @@ td strong {
 .home-brand .brand-mark {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
 }
 .home-brand em {
   font-style: normal;

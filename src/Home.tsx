@@ -1,3 +1,4 @@
+import BrandMark from './BrandMark';
 import {
   ArrowRight,
   CalendarClock,
@@ -131,9 +132,7 @@ export default function Home({ onSignIn }: { onSignIn: () => void }) {
     <div className="home">
       <header className="home-nav">
         <a className="home-brand" href="/" aria-label="Campaign by Gershon.AI">
-          <span className="brand-mark">
-            <Send size={18} />
-          </span>
+          <BrandMark />
           <span>
             Campaign <em>by Gershon.AI</em>
           </span>

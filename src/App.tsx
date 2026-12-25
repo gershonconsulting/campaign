@@ -1,7 +1,7 @@
+import BrandMark from './BrandMark';
 import Home from './Home';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import {
-  Send,
   LayoutDashboard,
   Megaphone,
   Users,
@@ -185,9 +185,7 @@ export default function App() {
   if (loading)
     return (
       <div className="loading">
-        <span className="brand-mark">
-          <Send size={25} />
-        </span>
+        <BrandMark />
         <h2>Opening Campaign…</h2>
       </div>
     );
@@ -274,9 +272,7 @@ export default function App() {
       <div className="app-shell">
         <aside className={`sidebar ${mobile ? 'open' : ''}`}>
           <a href="#overview" className="brand">
-            <span className="brand-mark">
-              <Send size={23} />
-            </span>
+            <BrandMark />
             <span>
               Campaign<small>BY GERSHON.AI</small>
             </span>
@@ -2264,9 +2260,7 @@ function SignIn({ onBack }: { onBack: () => void }) {
   return (
     <div className="signin">
       <div className="signin-box">
-        <span className="brand-mark">
-          <Send size={26} />
-        </span>
+        <BrandMark />
         <div className="eyebrow">GERSHON.AI</div>
         <h1>Welcome to Campaign</h1>
         <p>Turn the right prospects into your next conversations.</p>

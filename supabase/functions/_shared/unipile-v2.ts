@@ -161,9 +161,10 @@ export const getAccount = (id: string) =>
 export const isConnected = (a: ProviderAccount) => a.status === 'running' && a.is_locked === false;
 
 /** With `reconnect`, the same account is signed in again instead of a second one being added.
- * UNIPILE_AUTH_DOMAIN shows the page on our own address (verified in Unipile first). */
+ * The page is shown on our own address, verified in the Unipile dashboard 2026-12-24.
+ * UNIPILE_AUTH_DOMAIN overrides it; an empty value goes back to auth.unipile.com. */
 export async function createAuthLink(expiresOn: string, redirectUri: string, reconnect?: string) {
-  const domain = Deno.env.get('UNIPILE_AUTH_DOMAIN');
+  const domain = Deno.env.get('UNIPILE_AUTH_DOMAIN') ?? 'auth.gershon.ai';
   const result = await request<{ link: string }>('auth/link', {
     method: 'POST',
     body: JSON.stringify({
