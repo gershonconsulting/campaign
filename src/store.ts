@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
 import type { EngineLive } from './live';
-import type { FollowUp, People, Results } from './results';
+import type { FollowUp, Level, People, Results } from './results';
 import { linkedInEnabled, noAccess } from './signin';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
@@ -121,6 +121,9 @@ export async function markFollowUps(items: FollowUp[], done: boolean) {
       await read('campaign_followup_done', { p_source: source, p_ids: ids, p_done: done });
   }
 }
+/** Corrects one rating by hand; null goes back to the automatic one. */
+export const rateReply = (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) =>
+  read('campaign_reply_rate', { p_source: p.source, p_id: p.id, p_kind: kind, p_value: value });
 /** Whose workspace this is. */
 export async function workspaceName(): Promise<string> {
   if (!supabase) return 'Local drafts';

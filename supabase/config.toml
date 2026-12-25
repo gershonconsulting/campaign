@@ -39,3 +39,7 @@ verify_jwt = false
 [functions.campaign-conversation]
 verify_jwt = false
 # Function validates JWT with auth.getUser and follow-up access; reads one conversation, sends nothing.
+
+[functions.campaign-rating]
+verify_jwt = false
+# Dedicated scheduler secret; reads one conversation, stores High/Medium/Low and never the words.

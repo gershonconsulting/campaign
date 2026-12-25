@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -11,6 +11,15 @@ Last updated: 2026-12-24
 - ✅ Scheduler: pg_cron jobs campaign-planner (SQL) and campaign-worker (HTTP), every minute.
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
+
+## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ built and tested, ❌ not installed
+- ✅ Interest: Pulse's keyword rules (`_shared/pulse/`, copied from Pulse 5.16.1) plus a few phrases for answers
+  they left at Medium (`_shared/rating.ts`). Pulse's AI fallback is not included: Campaign has no key for it.
+- ✅ Fit: Pulse has no automatic Fit, so Radar's grade is used (A High, B Medium, C/D Low), else the job title.
+- ✅ No message text stored; the reason is one word from a fixed list. A rating set by hand always wins.
+- Last 30 days only, one person every two minutes; older replies get Fit only.
+- ❌ To install, in this order: migration 202612250010 (team), migration 202612250020, function
+  `campaign-rating`, supabase/ops/install-rating-cron.sql, then the site.
 
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
