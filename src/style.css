@@ -304,6 +304,7 @@ nav a.active svg {
   color: var(--red-dark);
 }
 .sidebar-foot {
+  margin-top: auto;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1844,42 +1845,24 @@ td strong {
 .setting-list-item small {
   margin-left: auto;
 }
-.snippet {
-  padding: 0 0 20px;
-  margin-bottom: 20px;
-  border-bottom: 1px solid #f0f0f3;
+.yes-no {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
 }
-.snippet:last-child {
+.yes-no button {
   border: 0;
-  margin: 0;
-}
-.snippet p {
+  background: white;
+  color: #7b7b83;
+  padding: 8px 16px;
   font-size: 0.8125rem;
-  color: #85858d;
-  margin-top: 10px;
-  white-space: pre-wrap;
 }
-.integration-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding: 22px 0;
-  border-bottom: 1px solid #f0f0f2;
-}
-.integration-row:first-of-type {
-  padding-top: 0;
-}
-.integration-row:last-child {
-  border-bottom: 0;
-}
-.integration-row strong {
-  font-size: 0.875rem;
-}
-.integration-row small {
-  display: block;
-  font-size: 0.75rem;
-  margin-top: 7px;
+.yes-no button.active {
+  background: #fff0ed;
+  color: var(--red-dark);
+  font-weight: 600;
 }
 .setup-list {
   padding: 0 0 0 20px;

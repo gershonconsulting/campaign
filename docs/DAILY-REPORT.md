@@ -22,6 +22,10 @@ A feature of campaign.gershon.ai itself (not a Claude scheduled task).
 - Scheduler: pg_cron job `campaign-daily-report`, `30 * * * *`, which only calls the
   endpoint when it is 17:xx on a weekday in New York (no daylight-saving edit needed).
 
+## On or off
+Settings > Reports > "Email me the daily report" (`settings.digest`). The scheduled call sends
+only when it is Yes in a workspace; `send:false` and `test:true` ignore it.
+
 ## Email key
 The endpoint sends through Resend and needs `RESEND_API_KEY` as an Edge Function secret
 on the project that hosts the engine. Without it the endpoint answers

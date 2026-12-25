@@ -21,10 +21,18 @@ Last updated: 2026-12-25
   Unconfirmed sections are not used. 40 requests a day per workspace. Model claude-opus-5-6, fallback
   claude-opus-4-8 named explicitly. Never use Fable (Olivier), so never `fallbacks: "default"`.
 - ✅ Onboarding (`#onboarding`): what you sell, who you sell to, Radar status.
-- ❌ Saving from the app fails on the live database until migration 202612260001 is installed.
-- ❌ To install: migrations 202612260001 to 003, functions campaign-api and campaign-writer, then the site.
+- ❌ To install: migrations 202612260002 and 003, functions campaign-api and campaign-writer, then the site.
 - ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
 - ❌ The writer has only been tested with simulated answers, not against the real Claude API.
+
+## Settings clean-up (2026-12-25, asked by Olivier) ✅ built and tested, ❌ not published
+- ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
+  and Blacklist are gone from the screen; their data and the blacklist check before sending stay.
+- ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
+  source. It never touches running campaigns or the Radar feed.
+- ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (❌ function to redeploy).
+- ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
+  nothing edited in the app was ever saved, including "Stop all sending".
 
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
