@@ -116,12 +116,13 @@ Last updated: 2026-12-25
 - ✅ Installed 2026-12-24 (Olivier's OK): migration 202612250001, function `campaign-history`, cron every
   15 minutes (supabase/ops/install-results-cron.sql).
 
-## Messages and duplicate (2026-12-24)
+## Messages and duplicate (PR #27) ✅ live 2026-12-25 (Olivier's OK), checked on the live site
 - ✅ Clicking any campaign shows its messages under the numbers: engine campaigns and the Botdog ones
   (`campaign_messages`). "Read" next to a person shows that person's own text and when it was sent.
 - ✅ Duplicate: icon on every row and button on the campaign page. It makes a draft with the same sequence and
   the next free number (`src/duplicate.ts`). Prospects are never copied. What cannot be copied is listed first.
 - ✅ Botdog sequences are read by `campaign-history` (GET only) into `history_campaigns.steps`.
+- ✅ Migration 202612260020 installed; `campaign-history` pinned to b3a498a. The 51 texts already sent match what "Read" shows.
 - Limits: side paths, AI review and attachments are not copied; InMail and invitation-only drafts cannot start yet.
 
 ## Client workspaces and M4 detection (2026-12-24) ✅ live for Olivier's account only (Olivier: "finish my account first")
