@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -11,6 +11,19 @@ Last updated: 2026-12-24
 - ✅ Scheduler: pg_cron jobs campaign-planner (SQL) and campaign-worker (HTTP), every minute.
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
+
+## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
+- ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
+  competitors, writing style. "Correct" / "Needs changes" per section; editing the text cancels the verdict.
+- ✅ A campaign targets one ideal customer. It starts only when that one and the value proposition are confirmed.
+- ✅ Marketing material: PDF, Word, PowerPoint, text. Read in the browser; only the text is stored.
+- ✅ `campaign-writer` drafts empty sections and proposes messages per target. It never saves or sends.
+  Unconfirmed sections are not used. 40 requests a day per workspace. Model claude-opus-5-6, fallback
+  claude-opus-4-8 named explicitly. Never use Fable (Olivier), so never `fallbacks: "default"`.
+- ✅ Onboarding (`#onboarding`): what you sell, who you sell to, Radar status.
+- ✅ Migrations 202612260002 and 003 installed 2026-12-25; functions campaign-api and campaign-writer pinned to the merge commit.
+- ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
+- ❌ The writer has only been tested with simulated answers, not against the real Claude API.
 
 ## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
