@@ -141,7 +141,12 @@ Last updated: 2026-12-25
 - ✅ Botdog's daily invitation limit lowered from 40 to 28 (Olivier).
 - ✅ Refusals about one person no longer count towards the account pause (migration 202612250003,
   installed 2026-12-25 with Olivier's OK). Unknown reasons still count.
-- If LinkedIn refuses: pause both in Campaign, then resume the Botdog activities and the cron job.
+- ✅ 2026-12-25 (Olivier): Botdog 26 and 28 fully paused; Radar Prospects took over its open people:
+  6 mid-sequence at their next message (chat id set, so replies are checked before each send) and 69
+  invitations still open on LinkedIn (`wait_until` = sent + 180 days, migration 202612260011). Left out:
+  6 invitations no longer on LinkedIn and 2 people connected before Botdog's invitation.
+  Their invitations count in Botdog's totals; their acceptances from now on count in Campaign too.
+- Ask Olivier before turning anything in Botdog 26 or 28 back on.
 - LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
   120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
