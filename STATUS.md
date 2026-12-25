@@ -75,7 +75,7 @@ Last updated: 2026-12-25
   a run, no message kept, no LinkedIn call). LinkedIn thread ids come from the rating run: Unipile allows 100
   requests a day per kind, so 30 people a day.
 - Every page now opens at its top; a campaign link from far down Follow-ups looked like it did nothing.
-- ✅ Migrations 202612250030 and 202612250040 and `campaign-history` installed. ❌ Site not published yet.
+- ✅ Migrations 202612250030 and 202612250040 and `campaign-history` installed. ✅ Site published 2026-12-25 from a6def26 (PR #34) and checked live.
 
 ## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
 - ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
