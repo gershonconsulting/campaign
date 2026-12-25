@@ -42,9 +42,14 @@ async function findChat(account: string, slug: string): Promise<string | null> {
 }
 
 /** Reads one conversation from LinkedIn now. The caller stores the chat id at most, never the words. */
-export async function readConversation(t: Target) {
+export async function readConversation(
+  t: Target,
+  /** Called before the messages are read, so a refused read does not search again. */
+  found?: (chat: string) => PromiseLike<unknown>,
+) {
   const chat = t.chat || (await findChat(t.account, t.slug));
   if (!chat) return { chat: null, messages: [] };
+  if (!t.chat) await found?.(chat);
   return {
     chat,
     messages: lines((await listMessages(t.account, chat, 40)).data as ProviderMessage[]),

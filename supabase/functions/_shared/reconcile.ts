@@ -92,9 +92,13 @@ export async function reconcile(rpc: Rpc) {
           Date.parse(x.last_message_timestamp || '') > Date.parse(c.checked || c.since),
       ),
     );
-    // Then everyone else in turn, least recently checked first.
-    for (const c of [...moved, ...messaged.filter((m) => !moved.includes(m))].slice(0, 5))
-      await check(c);
+    // Everyone else once a week, one per run: the provider allows 100 such reads a day,
+    // shared with people reading conversations.
+    const quiet = messaged.find(
+      (m) =>
+        !moved.includes(m) && !(Date.parse(m.checked || '') > Date.now() - 7 * 24 * 60 * 60 * 1000),
+    );
+    for (const c of [...moved.slice(0, 5), ...(quiet ? [quiet] : [])]) await check(c);
   } catch (error) {
     // A full limiter window is normal. Everything saved so far stays saved.
     if (!(error instanceof UnipileError)) throw error;

@@ -63,6 +63,10 @@ export interface CallOptions {
   reserved?: boolean;
 }
 
+let limiter = 'campaign_engine_reserve_provider';
+/** Someone is waiting for the answer: use the calls the background jobs leave free. */
+export const readFirst = () => void (limiter = 'campaign_read_reserve_provider');
+
 /**
  * Every provider request passes the shared database limiter (8 per rolling 60 s).
  * Queue actions reserve at claim time and list intake reserves before reading, so
@@ -73,7 +77,7 @@ async function reserve() {
   const url = Deno.env.get('SUPABASE_URL'),
     service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !service) throw new Error('Provider limiter is not configured.');
-  const res = await fetch(`${url}/rest/v1/rpc/campaign_engine_reserve_provider`, {
+  const res = await fetch(`${url}/rest/v1/rpc/${limiter}`, {
     method: 'POST',
     headers: {
       apikey: service,
