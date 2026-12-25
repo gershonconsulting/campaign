@@ -29,8 +29,12 @@ export function lines(messages: ProviderMessage[]): Line[] {
 async function findChat(account: string, slug: string): Promise<string | null> {
   try {
     const user = await getUser(account, slug);
-    const chat = await call<{ id?: string }>(account, `users/${encodeURIComponent(user.id)}/chat`);
-    return chat.id || null;
+    // Answers a ChatLookup: one entry per inbox (verified live 2026-12-25).
+    const found = await call<{ data?: { chat_id?: string; has_history?: boolean }[] }>(
+      account,
+      `users/${encodeURIComponent(user.id)}/chat`,
+    );
+    return found.data?.find((c) => c.has_history)?.chat_id || null;
   } catch (e) {
     if (e instanceof UnipileError && e.status === 404) return null;
     throw e;

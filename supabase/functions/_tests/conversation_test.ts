@@ -49,7 +49,13 @@ Deno.test('a conversation is found by person, read once, and nothing is written'
         : path === 'users/fake'
           ? Response.json({ id: 'P1' })
           : path === 'users/P1/chat'
-            ? Response.json({ id: 'chat1' })
+            ? Response.json({
+                object: 'ChatLookup',
+                data: [
+                  { chat_id: 'empty', inbox_id: 'OTHER', has_history: false },
+                  { chat_id: 'chat1', inbox_id: 'CLASSIC_PRIMARY', has_history: true },
+                ],
+              })
             : Response.json({ data: [message(1)] }),
     );
   };
