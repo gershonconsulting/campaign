@@ -4,11 +4,12 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   buckets,
-  conversationUrl,
+  conversationLink,
   followUpStatus,
   rate,
   sum,
   verdict,
+  visible,
   type ResultCampaign,
 } from '../src/results.ts';
 import {
@@ -19,18 +20,40 @@ import {
   syncHistory,
 } from '../supabase/functions/_shared/history.ts';
 
-test('a follow-up link opens the exact thread, or the conversation with that person', () => {
-  assert.equal(
-    conversationUrl('CLASSIC_2-ZmFrZQ==', 'fake-person'),
-    'https://www.linkedin.com/messaging/thread/2-ZmFrZQ==/',
+test('a follow-up link opens the exact conversation, else the profile, and says which', () => {
+  const chat = 'fakeFAKEfakeFAKEfa_-12';
+  assert.deepEqual(conversationLink({ thread: 'CLASSIC_2-ZmFrZQ==', botdog: chat, slug: 'fake' }), {
+    label: 'Open conversation',
+    url: 'https://www.linkedin.com/messaging/thread/2-ZmFrZQ==/',
+  });
+  assert.deepEqual(conversationLink({ thread: null, botdog: chat, slug: 'fake' }), {
+    label: 'Open in Botdog',
+    url: `https://app.botdog.co/unified-inbox?chatId=${chat}`,
+  });
+  const profile = { label: 'Open profile', url: 'https://www.linkedin.com/in/jos%C3%A9/' };
+  assert.deepEqual(conversationLink({ thread: null, slug: 'josé' }), profile);
+  assert.deepEqual(
+    conversationLink({ thread: 'CLASSIC_2-x/../../evil?', botdog: 'x&y=/evil', slug: 'josé' }),
+    profile,
   );
-  assert.equal(
-    conversationUrl(null, 'josé'),
-    'https://www.linkedin.com/messaging/compose/?recipient=jos%C3%A9',
-  );
-  assert.ok(conversationUrl('CLASSIC_2-x/../../evil?', 'fake').includes('compose/?recipient=fake'));
   assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
   assert.equal(profileSlug('https://example.com/'), '');
+});
+
+test('hidden campaigns leave the screens with their numbers', () => {
+  const c = (id: string, source: string, hidden?: boolean) => ({ id, source, hidden }) as any;
+  const day = (c: string) => ({ c, d: '2026-12-25', i: 1, a: 0, m: 0, r: 0 });
+  const seen = (campaigns: any[]) => {
+    const r = visible({ generated_at: '', campaigns, daily: campaigns.map((x) => day(x.id)) });
+    assert.deepEqual(
+      r.daily.map((d) => d.c),
+      r.campaigns.map((x) => x.id),
+    );
+    return r.campaigns.map((x) => x.id).join();
+  };
+  assert.equal(seen([c('a', 'campaign', false), c('b', 'campaign', true)]), 'a');
+  assert.equal(seen([c('a', 'campaign'), c('b', 'botdog')]), 'a', 'before the migration');
+  assert.equal(seen([c('b', 'botdog', false)]), 'b', 'can be shown again');
 });
 
 test('a reply is to follow up for 30 days unless marked done', () => {
@@ -144,7 +167,9 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612240001_campaign_clients_live',
     '202612240003_campaign_activity',
     '202612250001_campaign_results',
-    '202612250003_campaign_messages',
+    '202612250030_campaign_botdog_chats',
+    '202612260007_campaign_hidden',
+    '202612260020_campaign_messages',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -218,6 +243,10 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
   const get = async (path: string, key: string) => {
     calls.push(path);
     assert.equal(key, 'fake-key');
+    if (path === 'users') return [{ id: 'user1', name: 'Fake Colleague' }];
+    if (path === 'leads/lead1')
+      return { chatId: 'chat1', senderUserId: 'user1', lastMessage: 'private words' };
+    if (path === 'leads/lead2') throw new BotdogError(404);
     if (path === 'campaigns')
       return [
         { id: old, name: ' Old one ', status: 'COMPLETED', createdAt: '2026-12-01T00:00:00Z' },
@@ -283,11 +312,21 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
 
   await t.test('earlier campaigns are copied with every page of replies', async () => {
     const r = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
-    assert.deepEqual(r, { waiting: 1, updated: 1, replies: 2 });
+    assert.deepEqual(r, { waiting: 1, updated: 1, replies: 2, chats: 2 });
     assert.ok(
       calls.includes(`analytics/daily?campaignId=${old}&startDate=2026-12-01&endDate=2026-12-24`),
     );
     const again = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
+    assert.equal(again.chats, 0, 'each conversation is looked up once');
+    const kept = await q('select * from campaign_engine.history_replies order by id');
+    assert.deepEqual(
+      kept.map((x: any) => [x.botdog_chat, x.sender]),
+      [
+        ['chat1', 'Fake Colleague'],
+        [null, null],
+      ],
+    );
+    assert.ok(!JSON.stringify(kept).includes('private words'));
     assert.equal(again.updated, 0, 'a finished campaign is refreshed once a day');
     const failed = await syncHistory(rpc, async () => {
       throw new BotdogError(429);
@@ -305,6 +344,11 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     );
     assert.deepEqual([by['Own campaign'].contacts, by['Own campaign'].replies], [2, 1]);
     assert.equal(r.daily.filter((d: any) => d.c === old).length, 1, 'empty days are left out');
+    assert.deepEqual([by['Old one'].hidden, by['Own campaign'].hidden], [true, false]);
+    assert.deepEqual(
+      visible(r).campaigns.map((x) => x.name),
+      ['Own campaign'],
+    );
     const p = await rpc('campaign_people', { p_campaign: c, p_search: 'fake1' });
     assert.deepEqual([p.total, p.rows[0].thread, p.steps.length], [1, 'CLASSIC_2-abc', 1]);
   });
@@ -386,6 +430,8 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       'campaign_history_save(uuid,uuid,jsonb,jsonb)',
       'campaign_history_replies(uuid,jsonb)',
       'campaign_history_steps(uuid,uuid,jsonb)',
+      'campaign_history_chats_due(uuid,int)',
+      'campaign_history_chats_save(uuid,jsonb)',
       'campaign_engine_reply(uuid,text,text,text,timestamptz)',
     ])
       for (const r of ['anon', 'authenticated']) assert.equal(await may(r, f), false, f);

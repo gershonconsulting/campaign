@@ -5,6 +5,7 @@ import test from 'node:test';
 import { compileCampaign } from '../supabase/functions/_shared/launch.ts';
 import { metrics, newStep, type Campaign, type Data } from '../src/model.ts';
 import { withEngine } from '../src/live.ts';
+import { confirmedKnowledge } from './fixtures/knowledge.ts';
 
 const sender = {
   id: 's1',
@@ -83,6 +84,7 @@ const data = (c = draft(), people = [person(1), person(2)]): Data => ({
   snippets: [],
   templates: [],
   settings: { timezone: 'Europe/Paris', digest: false, notifications: true, killSwitch: false },
+  knowledge: { main: confirmedKnowledge() },
 });
 
 test('a draft compiles to exactly the texts and waits shown in the app', () => {
@@ -147,6 +149,7 @@ test('client workspaces on the engine', { timeout: 180_000 }, async (t) => {
     '202612180001_campaign_engine_live_view',
     '202612240001_campaign_clients_live',
     '202612240003_campaign_activity',
+    '202612260005_campaign_reply_check_pace',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -259,11 +262,15 @@ test('client workspaces on the engine', { timeout: 180_000 }, async (t) => {
       w.messaged.map((m: any) => m.id),
       [ct.id],
     );
-    assert.equal(
-      await v('select public.campaign_engine_watch() v'),
-      null,
-      'checked every few minutes',
-    );
+    const again = async (minutes: number) => {
+      await q(
+        `update campaign_engine.sender_accounts set checked_at=now()-make_interval(mins=>$2) where workspace_id=$1`,
+        [one, minutes],
+      );
+      return v('select public.campaign_engine_watch() v');
+    };
+    assert.equal(await again(29), null, 'the provider allows 100 reads a day');
+    assert.equal((await again(31)).account, 'acc_fakeone');
     const reply = () =>
       v(`select public.campaign_engine_reply($1,'chat1','m1','Interested',now()) v`, [ct.id]);
     assert.equal(await reply(), true);

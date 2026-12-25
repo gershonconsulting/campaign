@@ -107,11 +107,45 @@ export function sequenceSteps(graph: any) {
   return out;
 }
 
+/** Where each conversation is: Botdog's chat id and the LinkedIn account it belongs to.
+ * The answer also holds the last message; only the two ids are kept. */
+async function syncChats(rpc: Rpc, get: Get, workspace: string, key: string) {
+  const ids = (await rpc('campaign_history_chats_due', { p_workspace: workspace })) as string[];
+  if (!ids.length) return 0;
+  const names = new Map<string, string>(
+    ((await get('users', key)) as any[]).map((u) => [u.id, u.name]),
+  );
+  let saved = 0;
+  // Botdog allows 120 of these a minute.
+  for (let i = 0; i < ids.length; i += 5) {
+    const found = await Promise.all(
+      ids.slice(i, i + 5).map(async (id) => {
+        try {
+          const l = await get(`leads/${encodeURIComponent(id)}`, key);
+          return {
+            id,
+            chat: l.chatId || '',
+            sender_id: l.senderUserId ?? null,
+            sender: names.get(l.senderUserId) ?? null,
+          };
+        } catch (error) {
+          // Deleted in Botdog: asked again tomorrow, so nobody blocks the list.
+          if (error instanceof BotdogError && error.status === 404) return { id, chat: '' };
+          throw error;
+        }
+      }),
+    );
+    saved += await rpc('campaign_history_chats_save', { p_workspace: workspace, p_chats: found });
+  }
+  return saved;
+}
+
 export async function syncHistory(rpc: Rpc, get: Get = botdogGet, today = new Date()) {
   const until = today.toISOString().slice(0, 10);
   let updated = 0,
     replies = 0,
-    waiting = 0;
+    waiting = 0,
+    chats = 0;
   for (const { workspace, key } of await rpc('campaign_history_sources')) {
     try {
       const list = (await get('campaigns', key)) as any[];
@@ -195,11 +229,12 @@ export async function syncHistory(rpc: Rpc, get: Get = botdogGet, today = new Da
         cursor = r.nextCursor || '';
         if (!cursor) break;
       }
+      chats += await syncChats(rpc, get, workspace, key);
     } catch (error) {
       // A full rate window or an outage: what is saved stays, the next run carries on.
       if (!(error instanceof BotdogError)) throw error;
       console.error('Campaign history provider error', error.status);
     }
   }
-  return { waiting, updated, replies };
+  return { waiting, updated, replies, chats };
 }

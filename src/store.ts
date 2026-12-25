@@ -2,9 +2,10 @@ import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
 import type { EngineLive } from './live';
-import type { FollowUp, People, Results } from './results';
+import type { FollowUp, Level, People, Results } from './results';
 import type { CampaignMessages, PersonMessage } from './duplicate';
 import { linkedInEnabled, noAccess } from './signin';
+import { inviteToken, type Access, type Line, type Teammate, type TeamRole } from './team';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -25,13 +26,6 @@ export async function loadData(): Promise<{ data: Data; revision: number }> {
       }
     } catch {}
     return { data: emptyWorkspace(), revision: 0 };
-  }
-  // First LinkedIn sign-in: open the workspace this LinkedIn email was given.
-  const { data: auth } = await supabase.auth.getSession();
-  if (auth.session?.user.identities?.some((i) => i.provider === 'linkedin_oidc')) {
-    const { data: allowed, error: claim } = await supabase.rpc('campaign_claim_access');
-    if (claim) throw claim;
-    if (!allowed) throw new Error(noAccess(auth.session.user.email));
   }
   const { data, error } = await supabase.rpc('campaign_snapshot');
   if (error) throw error;
@@ -128,9 +122,118 @@ export async function markFollowUps(items: FollowUp[], done: boolean) {
       await read('campaign_followup_done', { p_source: source, p_ids: ids, p_done: done });
   }
 }
-/** Whose workspace this is. */
-export async function workspaceName(): Promise<string> {
-  if (!supabase) return 'Local drafts';
-  const { data } = await supabase.rpc('campaign_me');
-  return data?.workspace || 'Workspace';
+/** Corrects one rating by hand; null goes back to the automatic one. */
+export const rateReply = (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) =>
+  read('campaign_reply_rate', { p_source: p.source, p_id: p.id, p_kind: kind, p_value: value });
+
+// An invitation is remembered across the trip to LinkedIn's sign-in page.
+const INVITE = 'gershon-campaign-invite';
+if (typeof location !== 'undefined') {
+  const token = inviteToken(location.search);
+  if (token) {
+    sessionStorage.setItem(INVITE, token);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+}
+export const invited = () => !!supabase && !!sessionStorage.getItem(INVITE);
+
+/** Which workspace this person opens, and what they may do there. A first sign-in
+ * uses the personal invitation link or the LinkedIn email that was given access. */
+export async function openAccess(): Promise<Access> {
+  if (!supabase) return { workspace: 'Local drafts', role: 'owner' };
+  let me = await read<Access>('campaign_me');
+  if (!me) {
+    const { data: auth } = await supabase.auth.getSession();
+    const joined =
+      (await read<boolean>('campaign_team_join', {
+        p_token: sessionStorage.getItem(INVITE),
+      })) || (await read<boolean>('campaign_claim_access'));
+    if (joined) me = await read<Access>('campaign_me');
+    if (!me)
+      throw new Error(
+        invited()
+          ? 'This invitation was already used or has been withdrawn. Ask for a new one.'
+          : noAccess(auth.session?.user.email),
+      );
+  }
+  sessionStorage.removeItem(INVITE);
+  return me;
+}
+
+export const teamList = () => read<Teammate[]>('campaign_team_list');
+export const teamInvite = (name: string, linkedin: string, email: string, role: TeamRole) =>
+  read<string>('campaign_team_invite', {
+    p_name: name,
+    p_linkedin: linkedin,
+    p_email: email,
+    p_role: role,
+  });
+export const teamSetRole = (id: string, role: TeamRole) =>
+  read('campaign_team_role', { p_id: id, p_role: role });
+export const teamRemove = (id: string) => read('campaign_team_remove', { p_id: id });
+
+export class RetryLater extends Error {
+  constructor(public seconds: number) {
+    super('LinkedIn is busy. Try again in a minute.');
+  }
+}
+/** Reads one conversation from LinkedIn now. It is not kept anywhere. */
+export async function readConversation(p: FollowUp): Promise<Line[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.functions.invoke('campaign-conversation', {
+    body: { source: p.source, id: p.id },
+  });
+  if (!error) return data.messages;
+  const body =
+    error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+  if (body?.retry) throw new RetryLater(body.retry);
+  throw new Error(body?.error || 'The conversation could not be loaded. Try again in a minute.');
+}
+
+/** Marketing material: the text messages are written from. */
+export type MaterialInfo = { id: string; name: string; chars: number; created_at: string };
+const materialKey = 'gershon-campaign-materials-v1';
+type LocalMaterial = MaterialInfo & { client: string; body: string };
+const localMaterials = (): LocalMaterial[] => JSON.parse(localStorage.getItem(materialKey) || '[]');
+export async function materials(clientId: string): Promise<MaterialInfo[]> {
+  if (!supabase) return localMaterials().filter((m) => m.client === clientId);
+  const { data, error } = await supabase
+    .from('campaign_materials')
+    .select('id,name,chars,created_at')
+    .eq('client_id', clientId)
+    .order('created_at');
+  if (error) throw error;
+  return data;
+}
+export async function addMaterial(clientId: string, name: string, body: string) {
+  if (supabase) {
+    await read('campaign_material_add', { p_client: clientId, p_name: name, p_body: body });
+    return;
+  }
+  const added: LocalMaterial = {
+    id: crypto.randomUUID(),
+    client: clientId,
+    name,
+    body,
+    chars: body.length,
+    created_at: new Date().toISOString(),
+  };
+  localStorage.setItem(materialKey, JSON.stringify([...localMaterials(), added]));
+}
+export async function removeMaterial(id: string) {
+  if (supabase) await read('campaign_material_remove', { p_id: id });
+  else
+    localStorage.setItem(materialKey, JSON.stringify(localMaterials().filter((m) => m.id !== id)));
+}
+/** Texts proposed from the knowledge and the material. Nothing is changed or sent. */
+export const writerAction = (action: string, payload: unknown) =>
+  invokeAction('campaign-writer', action, payload);
+/** The member's own Radar: connected or not, and how many prospects are ready. */
+export type RadarStatus = { connected: boolean; prospects: number; top: number };
+export const radarStatus = () => read<RadarStatus>('campaign_radar_status');
+export async function memberName(): Promise<string> {
+  if (!supabase) return 'You';
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  return user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || 'You';
 }

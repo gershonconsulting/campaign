@@ -1,5 +1,11 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-24
+Last updated: 2026-12-25
+
+## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
+- `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and
+  the list; nothing is deleted. Follow-ups, ratings and numbering still use everything. Migration 202612260007.
+- Shown: 26, 28, 75, 76, 77, and 78 until Olivier decides. Hidden: 74 Pilot 01 (paused) and every Botdog campaign.
+- Botdog 5, 17, 18, 27, 34, 73: visits and invitations paused through its API, messages go on. 26 and 28: fully paused.
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -11,6 +17,89 @@ Last updated: 2026-12-24
 - ✅ Scheduler: pg_cron jobs campaign-planner (SQL) and campaign-worker (HTTP), every minute.
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
+
+## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well", PR #39) ✅ live 2026-12-25
+- ✅ Site published 2026-12-25, 12:24 PM New York, from 59c9f2d (PR #37, #38, #39 and #41) and checked live: December 14 to 20
+  shows 38 messages and 3 replies.
+- ✅ Manage > Reports (`src/Reports.tsx`): weekly and monthly, our own campaigns only (Olivier's choice on
+  2026-12-25: no Botdog, no hidden campaigns), from the results the app already loads. No database change. The Reports section in Settings stays.
+- Weeks run Monday to Sunday and open on the last full week. The current month stops at yesterday and is compared
+  with the same days of the month before (`reportPeriod` in `src/results.ts`, tests/reports.test.ts).
+
+## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ live 2026-12-25 (Olivier's OK)
+- ✅ Interest: Pulse's keyword rules (`_shared/pulse/`, copied from Pulse 5.16.1) plus a few phrases for answers
+  they left at Medium (`_shared/rating.ts`). Pulse's AI fallback is not included: Campaign has no key for it.
+- Rules (Olivier, 2026-12-25): "Interest is based on the response we get from the prospect", "Fit is based on the match between the ICP and the profile".
+- Fit today: Gershon's ICP in Radar (Radar's grade, else the job title); none for campaigns Radar does not feed. The screen shows the source.
+- ❌ Fit against the campaign's own target: needs the ideal customers in Knowledge and `ANTHROPIC_API_KEY`.
+- Interest is read in Botdog when the reply is unread and nothing was sent since, else on LinkedIn.
+- ✅ No message text stored; the reason is one word from a fixed list. A rating set by hand always wins.
+- Last 30 days only; older replies get Fit only. At most 30 people a day (its share of Unipile's 100 a day),
+  starting 2026-12-26 10:10 AM New York: 2 of about 50 were rated before the daily limit was reached.
+- ✅ Function `campaign-rating` is a one-line import of this repository at a fixed commit; to update, change the commit and deploy again.
+
+## Team access for follow-ups (2026-12-25, Olivier: "give access just like in radar"; chose read only)
+- ✅ Migration 202612250010 installed and `campaign-conversation` online 2026-12-25.
+- Settings > Team: name, LinkedIn profile, optional email, level, personal one-use link (`/?invite=`).
+- Follow-ups level: a `campaign_team` row, never a `campaign_members` row, so every other function
+  refuses it. New follow-up functions must check `campaign_engine.followup_workspace()`. Full = admin.
+- `campaign-conversation` reads one conversation live (only people on the follow-up list), sends
+  nothing, stores no text; `history_replies.chat_id` keeps the thread id only.
+- Provider calls share the 8-a-minute limiter with sending. One person belongs to one workspace.
+- Background jobs stop at 5 of the 8 calls; reading and queued sends may use all 8 (202612260004).
+- Unipile allows 100 requests a day per account for EACH kind of request (seen live 2026-12-25: "Retry
+  in 22 hours"). The reply check used them up. It now runs every 30 minutes and reads only conversations
+  that moved, plus one quiet one per run at most weekly (202612260005). New jobs must stay well under 100.
+- ❌ Reading a real conversation on the live site: refused until 2026-12-26 about 9:57 AM New York.
+
+## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
+- ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
+  competitors, writing style. "Correct" / "Needs changes" per section; editing the text cancels the verdict.
+- ✅ A campaign targets one ideal customer. It starts only when that one and the value proposition are confirmed.
+- ✅ Marketing material: PDF, Word, PowerPoint, text. Read in the browser; only the text is stored.
+- ✅ `campaign-writer` drafts empty sections and proposes messages per target. It never saves or sends.
+  Unconfirmed sections are not used. 40 requests a day per workspace. Model claude-opus-5-6, fallback
+  claude-opus-4-8 named explicitly. Never use Fable (Olivier), so never `fallbacks: "default"`.
+- ✅ Onboarding (`#onboarding`), order set by Olivier 2026-12-25: what you sell, who you sell to, connect LinkedIn, then
+  Radar as an optional step. Settings > General shows the Radar connection; No there removes the step. Someone who
+  connects LinkedIn from onboarding comes back to it (LinkedIn's sign-in itself returns to `#senders`).
+- ✅ Olivier's knowledge base copied from Publish 2026-12-25; every section is his to confirm.
+- ✅ Migrations 202612260002 and 003 installed 2026-12-25; functions campaign-api and campaign-writer pinned to the merge commit.
+- ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
+- ❌ The writer has only been tested with simulated answers, not against the real Claude API.
+
+## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
+- ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
+  and Blacklist are gone from the screen; their data and the blacklist check before sending stay.
+- ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
+  source. It never touches running campaigns or the Radar feed.
+- ✅ LinkedIn account is the first section of Settings (`#settings/linkedin`); Radar is marked optional, no longer a menu item (Olivier, 2026-12-25).
+  `#senders` still opens it: LinkedIn's sign-in returns there.
+- ✅ No Contacts page (Olivier, 2026-12-25): prospects, import and export are inside each campaign.
+  `#contacts` opens Campaigns. Only the list and export across all campaigns are gone.
+- ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (✅ redeployed; off in Settings today).
+- ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
+  nothing edited in the app was ever saved, including "Stop all sending".
+
+## Campaign numbers (2026-12-25, Olivier: "All campaigns have a number first")
+- ✅ The 7 campaigns in Campaign renamed in the database: 26 Radar Prospects and 28 Radar Bridges keep
+  their Botdog numbers; Pilot 01 is 74; AgentDisco 01 to 04 are 75 to 78 (73 was Botdog's highest).
+- ✅ New and duplicated campaigns get the next number (`src/numbering.ts`; migration 202612250004 covers
+  campaigns created directly on the engine, installed 2026-12-25 with Olivier's OK).
+
+## App icon (2026-12-24, picture supplied by Olivier)
+- ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
+
+## Conversation links (2026-12-25, Olivier: "we need the actual link collected")
+
+- The button opens the exact conversation and says where: LinkedIn's thread when known ("Open conversation"),
+  else Botdog's inbox ("Open in Botdog"), else the profile ("Open profile"). Links checked on his account.
+- LinkedIn's `compose/?recipient=` link is gone: it opens an empty page for people without a conversation.
+- `campaign-history` collects Botdog's chat id and sending account ahead of time (`GET /leads/{id}`, 100 people
+  a run, no message kept, no LinkedIn call). LinkedIn thread ids come from the rating run: Unipile allows 100
+  requests a day per kind, so 30 people a day.
+- Every page now opens at its top; a campaign link from far down Follow-ups looked like it did nothing.
+- ✅ Migrations 202612250030 and 202612250040 and `campaign-history` installed. ✅ Site published 2026-12-25 from a6def26 (PR #34) and checked live.
 
 ## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
 - ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
@@ -28,10 +117,10 @@ Last updated: 2026-12-24
   15 minutes (supabase/ops/install-results-cron.sql).
 
 ## Messages and duplicate (2026-12-24)
-- ✅ Clicking any campaign shows its messages under the numbers: engine campaigns and the 33 Botdog ones
+- ✅ Clicking any campaign shows its messages under the numbers: engine campaigns and the Botdog ones
   (`campaign_messages`). "Read" next to a person shows that person's own text and when it was sent.
 - ✅ Duplicate: icon on every row and button on the campaign page. It makes a draft with the same sequence and
-  a new name (`src/duplicate.ts`). Prospects are never copied. What cannot be copied is listed first.
+  the next free number (`src/duplicate.ts`). Prospects are never copied. What cannot be copied is listed first.
 - ✅ Botdog sequences are read by `campaign-history` (GET only) into `history_campaigns.steps`.
 - Limits: side paths, AI review and attachments are not copied; InMail and invitation-only drafts cannot start yet.
 
@@ -47,14 +136,35 @@ Last updated: 2026-12-24
   sends 23–37 invitations a day from Olivier's own account.
 - ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
 - ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
-- ❌ Contacts shows only prospects added in the app. ❌ "Invite only" start needs PR #21.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
+
+## Radar campaigns out of Botdog (2026-12-24, Olivier: "1" and "all campaigns resumed today")
+- ✅ PR #21 merged and its migration 202612250002 installed. Sending on; 12 invitations a day.
+- ✅ Cron job radar-botdog-push switched off (kept, inactive). Botdog 26 and 28: PROFILE_VISIT and
+  SEND_INVITATION paused through its API (`POST /v1/campaigns/{id}/pause-activities`); messages stay on.
+- ✅ Running: Pilot 01 (5 invitations waiting) and Radar Bridges (cf3f022a). First sends: Friday
+  2026-12-25, 8:30 AM New York. AgentDisco 04 starts 2027-01-04, 9 AM.
+- ✅ 2026-12-25: first invitations accepted by LinkedIn: 12 sent (9 Bridges, 3 Pilot 01), 1 person refused
+  (invited in the past 3 weeks). Radar Prospects (add2f055) started the same morning.
+- ✅ Botdog's daily invitation limit lowered from 40 to 28 (Olivier).
+- ✅ Refusals about one person no longer count towards the account pause (migration 202612250003,
+  installed 2026-12-25 with Olivier's OK). Unknown reasons still count.
+- ✅ 2026-12-25 (Olivier): Botdog 26 and 28 fully paused; Radar Prospects took over its open people:
+  6 mid-sequence at their next message (chat id set, so replies are checked before each send) and 69
+  invitations still open on LinkedIn (`wait_until` = sent + 180 days, migration 202612260011). Left out:
+  6 invitations no longer on LinkedIn and 2 people connected before Botdog's invitation.
+  Their invitations count in Botdog's totals; their acceptances from now on count in Campaign too.
+- Ask Olivier before turning anything in Botdog 26 or 28 back on.
+- LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
+  120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
+- Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
+- Pending invitations are not withdrawn automatically (Botdog did after 30 days).
 
 ## Connect LinkedIn step (2026-12-24, Olivier's option 97)
 - ✅ A connected account shows "Connected" and no connect button; a lost session shows "Reconnect",
   which signs the same account in again. The server also refuses to send a connected user to Unipile.
-- ❌ Own address auth.gershon.ai for Unipile's sign-in page: CNAME auth -> auth.unipile.com, verify and
-  enable it in the Unipile v2 dashboard, then set the secret UNIPILE_AUTH_DOMAIN=auth.gershon.ai.
+- ✅ Unipile's sign-in page is on auth.gershon.ai with Campaign branding: CNAME auth -> auth.unipile.com
+  (Cloudflare, DNS only: keep the proxy off), verified and activated in the Unipile v2 dashboard.
 
 ## Sign in with LinkedIn (2026-12-24)
 - ✅ Built: LinkedIn button (appears by itself once the provider is on in Supabase Auth);
@@ -107,9 +217,7 @@ Last updated: 2026-12-24
 
 ## Campaigns on the engine (2026-12-17, end of day)
 - AgentDisco 01 / 02 / 03: completed; 38 messages sent, 0 send errors, 1 lookup failed.
-- Pilot 01 (Radar ICP, 5 prospects): paused; 0 invitations sent (refused, rate limited);
-  ❌ one diagnostic attempt still to run; its 5 names are off the allow-list.
-- ❌ Close-out pending: sending still on, message limit 40 (back to 20), pilot mode off.
+- Pilot 01 (Radar ICP, 5 prospects): resumed 2026-12-24; 0 invitations sent on 12-17 (refused, rate limited).
 
 ## Open ❌
 - ❌ Move the engine from Radar to its own Supabase project later.
@@ -124,6 +232,9 @@ Last updated: 2026-12-24
 - Node: `pnpm test` (2 PostgreSQL-only tests run in CI). Deno: `supabase/functions/_tests/`.
 
 ## Deploy route
+A missing file is a real 404 (`public/404.html`, no catch-all `_redirects`; the app only uses `#` addresses).
+2026-12-25: the first publish of PR #40 was blank for about 2 minutes and rolled back. Likely cause: the catch-all
+answered the new script with the home page while the files were still spreading, and that answer is cacheable for 4 hours.
 Cloudflare Pages project: gershon-campaign; domain: campaign.gershon.ai.
 Use .github/workflows/deploy.yml at M6 only. Server functions: Supabase (Radar project).
 No direct uploads or setup commands for Olivier.

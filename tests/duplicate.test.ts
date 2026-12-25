@@ -5,10 +5,12 @@ import test from 'node:test';
 import { appVariables, delay, draftFrom, editableSteps } from '../src/duplicate.ts';
 import { validateCampaign } from '../src/model.ts';
 import { compileCampaign } from '../supabase/functions/_shared/launch.ts';
+import { confirmedKnowledge } from './fixtures/knowledge.ts';
 import { emptyWorkspace } from '../src/workspace.ts';
 
 const workspace = () => ({
   ...emptyWorkspace(),
+  knowledge: { main: confirmedKnowledge() },
   clients: [{ id: 'main', name: 'Client', key: 'CL' }],
   senders: [
     {
@@ -193,7 +195,7 @@ test('a duplicated draft is really saved', { timeout: 120_000 }, async () => {
       revision,
     ]);
   await assert.rejects(save(), /ambiguous/);
-  await run('202612250002_campaign_save_fix');
+  await run('202612260001_campaign_save_fix');
   await save();
   const saved = (await db.query('select data from public.campaign_workspaces')).rows[0].data;
   assert.equal(saved.campaigns[0].name, 'Copy');

@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import { SlidersHorizontal } from 'lucide-react';
-import { engineLive } from './store';
+import { Plus, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import type { Data } from './model';
+import { engineLive, providerAction } from './store';
 import {
+  connectStep,
   engineLine,
   sessionLost,
   title,
   workingDays,
+  type ConnectStep,
   type EngineLive,
   type LiveSender,
 } from './live';
@@ -29,6 +32,61 @@ export function useEngineLive() {
     };
   }, [tick]);
   return { live, error, reload: () => setTick((x) => x + 1) };
+}
+
+/** Connects or reconnects the member's own LinkedIn account. Shared by Settings and
+ * onboarding. LinkedIn's sign-in comes back to #senders, which opens Settings. */
+export function useLinkedInConnect(data: Data, notify: (s: string) => void) {
+  const { live, error, reload } = useEngineLive(),
+    [busy, setBusy] = useState(false);
+  // Unknown while loading: show nothing rather than a step that may not be needed.
+  const step: ConnectStep =
+    live === undefined
+      ? 'connected'
+      : live
+        ? connectStep(live.senders)
+        : data.senders.some((s) => s.providerId)
+          ? 'connected'
+          : 'connect';
+  async function connect() {
+    setBusy(true);
+    try {
+      const result = await providerAction('connect-sender', {});
+      if (result.url) location.assign(result.url);
+      else if (result.connected) {
+        notify('Your LinkedIn account is already connected.');
+        reload();
+      }
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return { live, error, loading: live === undefined, step, busy, connect };
+}
+
+/** Nothing once an account is connected. */
+export function ConnectLinkedIn({
+  step,
+  busy,
+  connect,
+}: {
+  step: ConnectStep;
+  busy: boolean;
+  connect: () => void;
+}) {
+  if (step === 'connected') return null;
+  return (
+    <Button primary onClick={connect} disabled={busy}>
+      {step === 'reconnect' ? <RefreshCw size={16} /> : <Plus size={16} />}
+      {busy
+        ? 'Connecting…'
+        : step === 'reconnect'
+          ? 'Reconnect LinkedIn account'
+          : 'Connect LinkedIn account'}
+    </Button>
+  );
 }
 
 export function LiveSenders({

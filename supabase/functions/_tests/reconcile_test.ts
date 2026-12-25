@@ -65,6 +65,14 @@ Deno.test('finds acceptances and replies, moved conversations first', async () =
   const checked = calls.filter((c) => c.name === 'campaign_engine_checked');
   assert(checked[0].args.p_contacts[0] === 'c4');
 });
+Deno.test('a quiet conversation checked this week is not read again', async () => {
+  const recent = new Date().toISOString();
+  const { result } = await run(
+    { ...watch, messaged: watch.messaged.map((m) => ({ ...m, checked: recent })) },
+    ok,
+  );
+  assert(result.checked === 0);
+});
 Deno.test('a lost LinkedIn connection is recorded and nothing else is read', async () => {
   const { result, calls } = await run(watch, () =>
     Response.json({ id: 'acc_fake123', status: 'errored', is_locked: false }),

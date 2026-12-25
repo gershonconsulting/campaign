@@ -55,6 +55,7 @@ test('v2 provider contract with a fake server', async (t) => {
         providers: ['linkedin'],
         expires_on: '2030-01-01T00:00:00Z',
         redirect_uri: redirect,
+        domain: 'auth.gershon.ai',
       });
     });
     await t.test('reconnecting names the account; our own address is used when set', async () => {

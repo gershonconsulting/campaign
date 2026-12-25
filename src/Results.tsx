@@ -13,6 +13,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   Megaphone,
   MessageSquare,
   RefreshCw,
@@ -24,6 +25,7 @@ import {
   followUps,
   markFollowUps,
   personMessages,
+  rateReply,
   results,
 } from './store';
 import {
@@ -35,50 +37,68 @@ import {
 } from './duplicate';
 import {
   buckets,
-  conversationUrl,
+  conversationLink,
   daysAgo,
   FOLLOW_UP_DAYS,
   followUpStatus,
+  hasLevel,
+  LEVELS,
   profileUrl,
   rate,
+  REASON_LABEL,
+  FIT_LABEL,
   STATE_LABEL,
   STATUS_LABEL,
   sum,
   verdict,
+  visible as onScreen,
   type Bucket,
   type FollowUp,
+  type Level,
   type People,
   type ResultCampaign,
   type Results,
 } from './results';
 import { exportCsv } from './export';
+import Conversation from './Conversation';
 import { Avatar, Badge, Button, Empty, Panel, SearchBox, Select } from './ui';
 
 type State = {
   data: Results | null | undefined;
   people: FollowUp[];
+  /** Follow-up access only: no campaign results, and LinkedIn is someone else's. */
+  helper: boolean;
   error: string;
   reload: () => void;
   setDone: (items: FollowUp[], done: boolean) => Promise<void>;
+  setRating: (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) => Promise<void>;
 };
 const Ctx = createContext<State>({
   data: undefined,
   people: [],
+  helper: false,
   error: '',
   reload: () => {},
   setDone: async () => {},
+  setRating: async () => {},
 });
 export const useResults = () => useContext(Ctx);
 
 /** Loads results once for every screen and refreshes them every two minutes. */
-export function ResultsProvider({ children }: { children: ReactNode }) {
+export function ResultsProvider({
+  children,
+  helper = false,
+}: {
+  children: ReactNode;
+  helper?: boolean;
+}) {
   const [data, setData] = useState<Results | null | undefined>(undefined),
     [people, setPeople] = useState<FollowUp[]>([]),
     [error, setError] = useState(''),
     [tick, setTick] = useState(0);
   useEffect(() => {
     let on = true;
-    Promise.all([results(), followUps()])
+    Promise.all([helper ? { generated_at: '', campaigns: [], daily: [] } : results(), followUps()])
       .then(([r, f]) => {
         if (!on) return;
         const waiting: Record<string, number> = {};
@@ -101,7 +121,7 @@ export function ResultsProvider({ children }: { children: ReactNode }) {
       on = false;
       clearTimeout(t);
     };
-  }, [tick]);
+  }, [tick, helper]);
   const setDone = async (items: FollowUp[], done: boolean) => {
     const ids = new Set(items.map((x) => x.id));
     setPeople((list) => list.map((x) => (ids.has(x.id) ? { ...x, done } : x)));
@@ -112,8 +132,30 @@ export function ResultsProvider({ children }: { children: ReactNode }) {
     }
     setTick((x) => x + 1);
   };
+  const setRating = async (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) => {
+    if (value)
+      setPeople((list) =>
+        list.map((x) => (x.id === p.id ? { ...x, [kind]: value, [`${kind}_by_hand`]: true } : x)),
+      );
+    try {
+      await rateReply(p, kind, value);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setTick((x) => x + 1);
+  };
   return (
-    <Ctx.Provider value={{ data, people, error, reload: () => setTick((x) => x + 1), setDone }}>
+    <Ctx.Provider
+      value={{
+        data,
+        people,
+        helper,
+        error,
+        reload: () => setTick((x) => x + 1),
+        setDone,
+        setRating,
+      }}
+    >
       {children}
     </Ctx.Provider>
   );
@@ -123,7 +165,7 @@ const day = (v: string | null) =>
   v
     ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : '–';
-const n = (v: number) => v.toLocaleString('en-US');
+export const n = (v: number) => v.toLocaleString('en-US');
 const PERIODS = [
   { value: '7', label: 'Last 7 days' },
   { value: '30', label: 'Last 30 days' },
@@ -131,7 +173,7 @@ const PERIODS = [
   { value: '365', label: 'Last 12 months' },
 ];
 
-function Gate({ children }: { children: (data: Results) => ReactNode }) {
+export function Gate({ children }: { children: (data: Results) => ReactNode }) {
   const { data, error } = useResults();
   if (data) return <>{children(data)}</>;
   if (error)
@@ -148,7 +190,7 @@ function Gate({ children }: { children: (data: Results) => ReactNode }) {
     />
   );
 }
-function Heading({
+export function Heading({
   title,
   description,
   children,
@@ -344,8 +386,52 @@ function CampaignRows({
   );
 }
 
-function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCampaign?: boolean }) {
-  const { setDone } = useResults();
+/** Fit or Interest, as in Pulse. Members can correct it; a helper only reads it. */
+function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
+  const { setRating } = useResults();
+  const value = p[kind],
+    byHand = p[`${kind}_by_hand`],
+    label = kind === 'fit' ? 'Fit' : 'Interest';
+  if (value === undefined) return null;
+  const why = byHand
+    ? 'Set by hand'
+    : kind === 'interest'
+      ? REASON_LABEL[p.reason || ''] || 'Not rated yet'
+      : FIT_LABEL[p.fit_from || ''] || 'No job title to compare';
+  const tone = `rating ${(value || 'none').toLowerCase()}`;
+  if (!p.can_rate)
+    return (
+      <span className={tone} title={why}>
+        {label}: {value || '–'}
+      </span>
+    );
+  return (
+    <select
+      className={tone}
+      title={`${why}. Click to change.`}
+      aria-label={`${label} of ${p.name || p.slug}`}
+      value={value || ''}
+      onChange={(e) => setRating(p, kind, (e.target.value || null) as Level | null)}
+    >
+      <option value="">{value ? 'Automatic' : `${label}: –`}</option>
+      {LEVELS.map((l) => (
+        <option key={l} value={l}>
+          {label}: {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function PeopleLinks({
+  list,
+  showCampaign = true,
+}: {
+  list: FollowUp[];
+  showCampaign?: boolean;
+}) {
+  const { setDone, helper } = useResults();
+  const [reading, setReading] = useState<FollowUp | null>(null);
   return (
     <div className="followups">
       {list.map((p) => (
@@ -358,25 +444,37 @@ function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCamp
             <small>{[p.title, p.company].filter(Boolean).join(' · ')}</small>
             {showCampaign && (
               <small>
-                <a href={`#results/${p.campaign_id}`}>{p.campaign}</a>
+                {helper ? p.campaign : <a href={`#results/${p.campaign_id}`}>{p.campaign}</a>}
               </small>
             )}
           </span>
+          <span className="ratings">
+            <Rating p={p} kind="fit" />
+            <Rating p={p} kind="interest" />
+          </span>
           <time title={new Date(p.at).toLocaleString()}>Replied {day(p.at)}</time>
-          <a
-            className="btn primary"
-            href={conversationUrl(p.thread, p.slug)}
-            target="linkedin-conversation"
-          >
-            <MessageSquare size={15} />
-            Open conversation
-          </a>
+          <Button primary={helper} onClick={() => setReading(p)}>
+            <Eye size={15} />
+            Read
+          </Button>
+          {!helper && (
+            <a
+              className="btn primary"
+              href={conversationLink(p).url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageSquare size={15} />
+              {conversationLink(p).label}
+            </a>
+          )}
           <Button onClick={() => setDone([p], !p.done)}>
             {p.done ? <RotateCcw size={15} /> : <Check size={15} />}
             {p.done ? 'Reopen' : 'Done'}
           </Button>
         </div>
       ))}
+      {reading && <Conversation person={reading} onClose={() => setReading(null)} />}
     </div>
   );
 }
@@ -404,8 +502,9 @@ export function Dashboard({
         {children}
       </Heading>
       <Gate>
-        {(data) => {
-          const from = daysAgo(Number(days)),
+        {(all) => {
+          const data = onScreen(all),
+            from = daysAgo(Number(days)),
             to = daysAgo(1),
             t = sum(data.daily, from, to),
             before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
@@ -497,7 +596,8 @@ export function CampaignResultsList({
     [search, setSearch] = useState('');
   return (
     <Gate>
-      {(data) => {
+      {(all) => {
+        const data = onScreen(all);
         const inTab = (t: string) =>
           data.campaigns.filter((c) =>
             t === 'All' ? c.status !== 'archived' : c.status === t.toLowerCase(),
@@ -718,7 +818,7 @@ export function CampaignResults({
                 </Button>
               </div>
             </div>
-            <p className="verdict">{verdict(c, data.campaigns)}</p>
+            <p className="verdict">{verdict(c, onScreen(data).campaigns)}</p>
             <div className="stats-grid">
               <Tile
                 label="Contacts"
@@ -887,10 +987,11 @@ function Everyone({ id }: { id: string }) {
                       {p.last_message_at || p.thread ? (
                         <a
                           className="text-btn"
-                          href={conversationUrl(p.thread, p.slug)}
-                          target="linkedin-conversation"
+                          href={conversationLink(p).url}
+                          target="_blank"
+                          rel="noreferrer"
                         >
-                          Conversation <ExternalLink size={13} />
+                          {p.thread ? 'Conversation' : 'Profile'} <ExternalLink size={13} />
                         </a>
                       ) : (
                         '–'
@@ -934,10 +1035,17 @@ function Everyone({ id }: { id: string }) {
   );
 }
 
+const levelOptions = (kind: string) => [
+  { value: '', label: `Any ${kind}` },
+  ...LEVELS.map((l) => ({ value: l, label: `${l} ${kind}` })),
+  { value: 'none', label: `No ${kind} rating` },
+];
 export function FollowUps() {
-  const { people } = useResults();
+  const { people, helper, error } = useResults();
   const [show, setShow] = useState('todo'),
     [campaign, setCampaign] = useState(''),
+    [fit, setFit] = useState(''),
+    [interest, setInterest] = useState(''),
     [search, setSearch] = useState(''),
     [limit, setLimit] = useState(50);
   const list = useMemo(() => {
@@ -945,19 +1053,30 @@ export function FollowUps() {
       (p) =>
         (show === 'all' || followUpStatus(p) === show) &&
         (!campaign || p.campaign_id === campaign) &&
+        hasLevel(p.fit, fit) &&
+        hasLevel(p.interest, interest) &&
         `${p.name} ${p.company}`.toLowerCase().includes(search.toLowerCase()),
     );
-  }, [people, show, campaign, search]);
+  }, [people, show, campaign, fit, interest, search]);
   const names = [...new Map(people.map((p) => [p.campaign_id, p.campaign]))];
   return (
     <>
       <Heading
         title="Follow-ups"
-        description="Everyone who replied. One click opens the conversation on LinkedIn; nothing you or they write is stored here."
+        description={
+          helper
+            ? 'Everyone who replied. Read the conversation, then mark the person as done.'
+            : 'Everyone who replied. Read the conversation here or open it on LinkedIn; nothing you or they write is stored here.'
+        }
       />
       <Gate>
         {() => (
           <>
+            {error && (
+              <div className="notice" role="alert">
+                {error}
+              </div>
+            )}
             <div className="followup-filters">
               <SearchBox value={search} onChange={setSearch} placeholder="Search people…" />
               <Select
@@ -980,7 +1099,18 @@ export function FollowUps() {
                   ...names.map(([value, label]) => ({ value, label })),
                 ]}
               />
+              <Select label="Fit" value={fit} onChange={setFit} options={levelOptions('fit')} />
+              <Select
+                label="Interest"
+                value={interest}
+                onChange={setInterest}
+                options={levelOptions('interest')}
+              />
             </div>
+            <p className="muted">
+              Interest comes from the prospect's last answer. Fit compares the profile with the ICP;
+              until campaigns have their own target customer, that is Gershon's ICP in Radar.
+            </p>
             <Panel title={`${n(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
               <PeopleLinks list={list.slice(0, limit)} />
               {!list.length && (
