@@ -28,6 +28,8 @@ Last updated: 2026-12-25
 - `campaign-conversation` reads one conversation live (only people on the follow-up list), sends
   nothing, stores no text; `history_replies.chat_id` keeps the thread id only.
 - Provider calls share the 8-a-minute limiter with sending. One person belongs to one workspace.
+- Background jobs used all 8 calls, so a real read never got one (seen live 2026-12-25). They now stop
+  at 5; reading and queued sends may use all 8 (migration 202612260004, `readFirst()`).
 
 ## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
 - ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,

@@ -2,7 +2,7 @@
  * nothing is sent, and no message text is stored or logged. */
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { readConversation } from '../_shared/conversation.ts';
-import { UnipileError } from '../_shared/unipile-v2.ts';
+import { readFirst, UnipileError } from '../_shared/unipile-v2.ts';
 const origin = Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai';
 const cors = {
   'Access-Control-Allow-Origin': origin,
@@ -15,6 +15,7 @@ const json = (value: unknown, status = 200) =>
     status,
     headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
+readFirst();
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
@@ -43,13 +44,14 @@ Deno.serve(async (req) => {
         ? json({ error: 'You no longer have access to these follow-ups.' }, 403)
         : json({ error: 'The conversation could not be loaded.' }, 500);
     if (!target) return json({ error: 'This person is not in the follow-ups.' }, 404);
-    const { chat, messages } = await readConversation(target);
-    if (chat && !target.chat && source === 'botdog')
-      await db.rpc('campaign_conversation_found', {
-        p_workspace: target.workspace,
-        p_id: String(id),
-        p_chat: chat,
-      });
+    const { messages } = await readConversation(target, async (chat) => {
+      if (source === 'botdog')
+        await db.rpc('campaign_conversation_found', {
+          p_workspace: target.workspace,
+          p_id: String(id),
+          p_chat: chat,
+        });
+    });
     return json({ messages });
   } catch (error) {
     if (error instanceof UnipileError && error.status === 429)
