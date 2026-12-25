@@ -12,12 +12,12 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Settings clean-up (2026-12-25, asked by Olivier) ✅ built and tested, ❌ not published
+## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
   and Blacklist are gone from the screen; their data and the blacklist check before sending stay.
 - ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
   source. It never touches running campaigns or the Radar feed.
-- ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (❌ function to redeploy).
+- ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (✅ redeployed; off in Settings today).
 - ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
   nothing edited in the app was ever saved, including "Stop all sending".
 
