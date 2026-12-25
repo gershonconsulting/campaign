@@ -73,7 +73,9 @@ import {
 import { followUpStatus } from './results';
 import Sequence from './Sequence';
 import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
-import { knowledgeProblem } from './knowledge';
+import { campaignProblem, knowledgeProblem } from './knowledge';
+import { Onboarding } from './Onboarding';
+import { Writer } from './Writer';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
@@ -147,6 +149,9 @@ export default function App() {
         latest.current = r.data;
         setData(r.data);
         setError('');
+        // First visit: ask what is sold and to whom before anything else.
+        if (!location.hash.slice(1) && knowledgeProblem(r.data, r.data.clients[0]?.id || 'main'))
+          navigate('onboarding');
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -284,6 +289,16 @@ export default function App() {
               <small>Outreach workspace</small>
             </span>
           </div>
+          {knowledgeProblem(data, data.clients[0]?.id || 'main') && (
+            <a
+              href="#onboarding"
+              className={`get-started ${page === 'onboarding' ? 'active' : ''}`}
+              onClick={() => setMobile(false)}
+            >
+              Get started
+              <ChevronRight size={16} />
+            </a>
+          )}
           <div className="nav-label">WORKSPACE</div>
           <nav>
             {navItems.slice(0, 4).map(([key, label, Icon]) => (
@@ -350,7 +365,11 @@ export default function App() {
               <span className="breadcrumb">
                 Workspace <ChevronRight size={14} />
                 <strong>
-                  {selected ? 'Campaigns' : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
+                  {selected
+                    ? 'Campaigns'
+                    : page === 'onboarding'
+                      ? 'Get started'
+                      : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
                 </strong>
                 {selected && (
                   <>
@@ -431,7 +450,20 @@ export default function App() {
             ) : page === 'inbox' ? (
               <FollowUps />
             ) : page === 'knowledge' ? (
-              <KnowledgeView data={data} change={change} notify={notify} workspace={workspace} />
+              <KnowledgeView
+                data={data}
+                change={change}
+                notify={notify}
+                workspace={workspace}
+                beforeRequest={() => pending.current}
+              />
+            ) : page === 'onboarding' ? (
+              <Onboarding
+                {...contentProps}
+                workspace={workspace}
+                beforeRequest={() => pending.current}
+                onCreate={() => setCreate(true)}
+              />
             ) : page === 'senders' ? (
               <Senders {...contentProps} />
             ) : page === 'settings' ? (
@@ -1140,14 +1172,12 @@ function CampaignDetail({
   onReload: () => Promise<void>;
 }) {
   const [tab, setTab] = useState(
-      campaign.status === 'Draft' && knowledgeProblem(data, campaign.clientId)
-        ? 'Brief'
-        : 'Sequence',
+      campaign.status === 'Draft' && campaignProblem(data, campaign) ? 'Brief' : 'Sequence',
     ),
     [template, setTemplate] = useState(false),
     [templateName, setTemplateName] = useState('');
   const en = data.enrollments.filter((e) => e.campaignId === campaign.id);
-  const known = !knowledgeProblem(data, campaign.clientId);
+  const known = !campaignProblem(data, campaign);
   return (
     <>
       <button className="back-link" onClick={() => navigate('campaigns')}>
@@ -1181,7 +1211,7 @@ function CampaignDetail({
       </Heading>
       <div className="campaign-wizard-strip">
         {[
-          ['Brief', known ? 'Offer & ICP validated' : 'Offer & ICP to complete'],
+          ['Brief', known ? 'Offer & target confirmed' : 'Offer & target to confirm'],
           ['Prospects', `${en.length} added`],
           ['Sequence', `${campaign.steps.length} steps`],
           ['Settings', 'Schedule & sender'],
@@ -1243,6 +1273,17 @@ function CampaignDetail({
       {tab === 'Sequence' && (
         <>
           <KnowledgeSummary data={data} campaign={campaign} />
+          <Writer
+            data={data}
+            campaign={campaign}
+            beforeRequest={beforeRequest}
+            onText={(texts) =>
+              onUpdate({
+                ...campaign,
+                steps: campaign.steps.map((s) => (s.id in texts ? { ...s, body: texts[s.id] } : s)),
+              })
+            }
+          />
           <Sequence
             data={data}
             campaign={campaign}

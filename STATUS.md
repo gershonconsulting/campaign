@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Done ✅
 - ✅ M1 and M2 merged: v2 connection foundation and normalized dry-run engine.
@@ -11,6 +11,20 @@ Last updated: 2026-12-24
 - ✅ Scheduler: pg_cron jobs campaign-planner (SQL) and campaign-worker (HTTP), every minute.
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
+
+## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ built and tested, ❌ not installed
+- ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
+  competitors, writing style. "Correct" / "Needs changes" per section; editing the text cancels the verdict.
+- ✅ A campaign targets one ideal customer. It starts only when that one and the value proposition are confirmed.
+- ✅ Marketing material: PDF, Word, PowerPoint, text. Read in the browser; only the text is stored.
+- ✅ `campaign-writer` drafts empty sections and proposes messages per target. It never saves or sends.
+  Unconfirmed sections are not used. 40 requests a day per workspace. Model claude-opus-5-6, fallback
+  claude-opus-4-8 named explicitly. Never use Fable (Olivier), so never `fallbacks: "default"`.
+- ✅ Onboarding (`#onboarding`): what you sell, who you sell to, Radar status.
+- ❌ Saving from the app fails on the live database until migration 202612260001 is installed.
+- ❌ To install: migrations 202612260001 to 003, functions campaign-api and campaign-writer, then the site.
+- ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
+- ❌ The writer has only been tested with simulated answers, not against the real Claude API.
 
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.

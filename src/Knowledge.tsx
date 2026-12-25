@@ -1,27 +1,38 @@
-import { useState } from 'react';
-import { Check, ChevronRight } from 'lucide-react';
-import { type Campaign, type Data } from './model';
+import { useEffect, useState } from 'react';
+import { Check, ChevronRight, MessageSquare, Plus, Trash2 } from 'lucide-react';
+import { type Campaign, type Data, uid } from './model';
 import {
   type Brief,
   type Knowledge,
-  type KnowledgeField,
+  type Section,
+  type SectionStatus,
+  type Verdict,
+  applyDraft,
   briefOf,
-  fieldValue,
-  icpFields,
+  campaignProblem,
+  icpOutline,
+  judge,
   knowledgeOf,
   knowledgeProblem,
-  messageFields,
-  missingFields,
-  setField,
+  progress,
+  removeIcp,
+  sectionsOf,
+  setText,
   statusLabels,
-  validateKnowledge,
-  valueFields,
+  statusOf,
+  targetOf,
 } from './knowledge';
+import { Materials } from './Materials';
+import { memberName } from './store';
 import { Badge, Button, Field, Panel, Select } from './ui';
 
 type Change = (fn: (d: Data) => Data) => void;
-const today = () => new Date().toLocaleDateString('en-CA');
-const statusTone = (k: Knowledge) => (k.knowledge_status === 'draft' ? 'draft' : 'connected');
+const tones: Record<SectionStatus, string> = {
+  empty: 'draft',
+  pending: 'draft',
+  ok: 'connected',
+  changes: 'paused',
+};
 
 /** Saved when the person leaves the field, so nothing is lost by changing page. */
 function Text({
@@ -30,12 +41,14 @@ function Text({
   value,
   onSave,
   rows = 3,
+  placeholder,
 }: {
   label: string;
-  hint: string;
+  hint?: string;
   value: string;
   onSave: (v: string) => void;
   rows?: number;
+  placeholder?: string;
 }) {
   return (
     <Field label={label} hint={hint}>
@@ -44,6 +57,7 @@ function Text({
         rows={rows}
         maxLength={4000}
         defaultValue={value}
+        placeholder={placeholder}
         onBlur={(e) => {
           if (e.target.value.trim() !== value) onSave(e.target.value.trim());
         }}
@@ -52,21 +66,12 @@ function Text({
   );
 }
 
-export function KnowledgeView({
-  data,
-  change,
-  notify,
-  workspace,
-}: {
-  data: Data;
-  change: Change;
-  notify: (s: string) => void;
-  workspace: string;
-}) {
-  const [picked, setPicked] = useState('');
-  const clientId = picked || data.clients[0]?.id || 'main';
-  const k = knowledgeOf(data, clientId);
-  const missing = missingFields(k);
+/** One client's knowledge and how to change it. */
+export function useKnowledge(data: Data, change: Change, workspace: string, clientId: string) {
+  const [by, setBy] = useState('You');
+  useEffect(() => {
+    void memberName().then(setBy);
+  }, []);
   const update = (fn: (k: Knowledge) => Knowledge) =>
     change((d) => ({
       ...d,
@@ -75,98 +80,203 @@ export function KnowledgeView({
         : [{ id: clientId, name: workspace, key: workspace.slice(0, 1).toUpperCase() }],
       knowledge: { ...d.knowledge, [clientId]: fn(knowledgeOf(d, clientId)) },
     }));
-  const validate = (by: 'internal' | 'client') => {
-    if (missing.length) {
-      notify(`Still missing: ${missing.map((f) => f.label.toLowerCase()).join(', ')}.`);
-      return;
-    }
-    update((x) => validateKnowledge(x, by, today()));
-    notify(by === 'client' ? 'Client validation recorded.' : 'Validated. Campaigns can start.');
+  return {
+    k: knowledgeOf(data, clientId),
+    update,
+    say: (id: string, status: Verdict['status'], comment = '') =>
+      update((k) => judge(k, id, status, comment, by, new Date().toISOString())),
+    addIcp: () =>
+      update((k) => ({
+        ...k,
+        icps: [...k.icps, { id: uid(), name: '', description: icpOutline }],
+      })),
   };
-  const group = (title: string, fields: KnowledgeField[]) => (
-    <Panel title={title}>
-      <div className="knowledge-fields">
-        {fields.map((f) => (
-          <Text
-            key={clientId + f.key}
-            label={f.required ? `${f.label} (required)` : f.label}
-            hint={f.hint}
-            value={fieldValue(k, f.key)}
-            onSave={(v) => update((x) => setField(x, f.key, v))}
-          />
-        ))}
+}
+export type KnowledgeEditor = ReturnType<typeof useKnowledge>;
+
+/** One section: read it, correct it, then say whether it is right. */
+export function SectionCard({ section: s, editor }: { section: Section; editor: KnowledgeEditor }) {
+  const { k, update, say } = editor;
+  const [comment, setComment] = useState<string | null>(null);
+  const status = statusOf(k, s);
+  const verdict = k.verdicts[s.id];
+  const icp = s.kind === 'icp' ? k.icps.find((i) => `icp:${i.id}` === s.id) : undefined;
+  return (
+    <Panel className="knowledge-section">
+      <div className="knowledge-section-head">
+        <div>
+          <h3>{icp ? 'Ideal customer' : s.title}</h3>
+          <p className="muted">{s.hint}</p>
+        </div>
+        <div className="row">
+          {k.drafted.includes(s.id) && <Badge tone="draft">Drafted from your material</Badge>}
+          <Badge tone={tones[status]}>{statusLabels[status]}</Badge>
+          {icp && (
+            <button
+              className="icon-btn danger"
+              aria-label={`Remove ${icp.name || 'this ideal customer'}`}
+              onClick={() => update((x) => removeIcp(x, icp.id))}
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+        </div>
       </div>
+      {icp && (
+        <Field label="Who">
+          <input
+            key={icp.name}
+            defaultValue={icp.name}
+            maxLength={120}
+            placeholder="Head of US expansion at a French software company"
+            onBlur={(e) => {
+              const name = e.target.value.trim();
+              if (name !== icp.name)
+                update((x) => ({
+                  ...x,
+                  icps: x.icps.map((i) => (i.id === icp.id ? { ...i, name } : i)),
+                }));
+            }}
+          />
+        </Field>
+      )}
+      <Text
+        label={icp ? 'Description' : s.title}
+        value={icp ? icp.description : s.text}
+        rows={s.required ? 8 : 4}
+        onSave={(v) => update((x) => setText(x, s.id, v))}
+      />
+      {verdict && s.text && (
+        <p className="knowledge-verdict">
+          {status === 'pending'
+            ? 'Changed since the last check. Please check it again.'
+            : `${statusLabels[status]}, ${verdict.by}, ${new Date(verdict.at).toLocaleDateString()}`}
+          {verdict.comment && <span>“{verdict.comment}”</span>}
+        </p>
+      )}
+      {comment === null ? (
+        <div className="row">
+          <Button primary disabled={!s.text || status === 'ok'} onClick={() => say(s.id, 'ok')}>
+            <Check size={16} />
+            Correct
+          </Button>
+          <Button disabled={!s.text} onClick={() => setComment('')}>
+            <MessageSquare size={16} />
+            Needs changes
+          </Button>
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            say(s.id, 'changes', comment);
+            setComment(null);
+          }}
+        >
+          <Field label="What is wrong or missing?">
+            <textarea
+              autoFocus
+              required
+              rows={3}
+              maxLength={2000}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+            />
+          </Field>
+          <div className="row">
+            <Button type="submit" primary disabled={!comment.trim()}>
+              Save
+            </Button>
+            <Button onClick={() => setComment(null)}>Cancel</Button>
+          </div>
+        </form>
+      )}
     </Panel>
   );
+}
+
+export function KnowledgeView({
+  data,
+  change,
+  notify,
+  workspace,
+  beforeRequest,
+}: {
+  data: Data;
+  change: Change;
+  notify: (s: string) => void;
+  workspace: string;
+  beforeRequest: () => Promise<unknown>;
+}) {
+  const [picked, setPicked] = useState('');
+  const clientId = picked || data.clients[0]?.id || 'main';
+  const editor = useKnowledge(data, change, workspace, clientId);
+  const { k, update, addIcp } = editor;
+  const { ok, total } = progress(k);
+  const problem = knowledgeProblem(data, clientId);
+  const sections = sectionsOf(k);
+  const cards = (kinds: Section['kind'][]) =>
+    sections
+      .filter((s) => kinds.includes(s.kind))
+      .map((s) => <SectionCard key={clientId + s.id} section={s} editor={editor} />);
   return (
     <>
       <div className="page-heading">
         <div>
           <h1>Knowledge</h1>
-          <p>What is sold and to whom. Every campaign starts from this page.</p>
+          <p>What you sell and to whom. Every message is written from what you confirm here.</p>
         </div>
-        <div className="row">
-          {data.clients.length > 1 && (
-            <Select
-              label="Client"
-              value={clientId}
-              onChange={setPicked}
-              options={data.clients.map((c) => ({ value: c.id, label: c.name }))}
-            />
-          )}
-          <Badge tone={statusTone(k)}>{statusLabels[k.knowledge_status]}</Badge>
-          {k.knowledge_status === 'draft' && (
-            <Button primary onClick={() => validate('internal')}>
-              <Check size={16} />
-              Validate
-            </Button>
-          )}
-          {k.knowledge_status === 'validated_internal' && (
-            <Button onClick={() => validate('client')}>
-              <Check size={16} />
-              Client has validated
-            </Button>
-          )}
-        </div>
+        {data.clients.length > 1 && (
+          <Select
+            label="Client"
+            value={clientId}
+            onChange={setPicked}
+            options={data.clients.map((c) => ({ value: c.id, label: c.name }))}
+          />
+        )}
       </div>
-      <div className="notice subtle knowledge-state">
-        {missing.length
-          ? `Still missing: ${missing.map((f) => f.label.toLowerCase()).join(', ')}. No campaign can start until these are filled in and validated.`
-          : k.knowledge_status === 'draft'
-            ? 'Complete. Read it once more, then validate it so campaigns can start.'
-            : `Validated on ${k.knowledge_validated_client_at || k.knowledge_validated_internal_at}. Changing a field makes it a draft again.`}
+      <div className="knowledge-progress">
+        <span>
+          {total ? `${ok} of ${total} written sections confirmed` : 'Nothing written yet'}
+        </span>
+        <progress max={total || 1} value={ok} aria-label="Sections confirmed" />
+        <p>{problem || 'Campaigns can start.'}</p>
       </div>
-      <div className="knowledge-grid">
-        {group('Value proposition', valueFields)}
-        {group('Ideal customer profile', icpFields)}
-        {group('For the messages', messageFields)}
-      </div>
+      <Materials
+        clientId={clientId}
+        beforeRequest={beforeRequest}
+        onDraft={(draft) => {
+          update((x) => applyDraft(x, draft, uid));
+          notify('Empty sections drafted. Read each one, correct it, then confirm it.');
+        }}
+      />
+      {cards(['valueProp', 'icp'])}
+      <Button className="knowledge-add" onClick={addIcp}>
+        <Plus size={16} />
+        Add an ideal customer
+      </Button>
+      {cards(['competitive', 'style'])}
     </>
   );
 }
 
-const read = (k: Knowledge, fields: KnowledgeField[]) => fields.filter((f) => fieldValue(k, f.key));
-
-/** The client's value proposition and ICP, read-only, next to the work they guide. */
+/** What this campaign is built on, read-only, next to the work it guides. */
 export function KnowledgeSummary({ data, campaign }: { data: Data; campaign: Campaign }) {
   const k = knowledgeOf(data, campaign.clientId);
   const brief = briefOf(campaign);
-  const rows: [string, string][] = [
+  const target = targetOf(data, campaign);
+  const rows = [
+    ['Target', target ? `${target.name}\n${target.description}` : ''],
     ['This campaign offers', brief.offer],
-    ['This campaign targets', brief.audience],
     ['What we ask for', brief.ask],
-    ...read(k, [valueFields[0], ...icpFields]).map((f): [string, string] => [
-      f.label,
-      fieldValue(k, f.key),
-    ]),
-  ];
-  const shown = rows.filter(([, v]) => v);
+    ['Value proposition', k.valueProp],
+  ].filter(([, v]) => v.trim());
   return (
-    <details className="panel knowledge-summary" open>
-      <summary>Value proposition and ICP</summary>
-      {shown.length ? (
+    <details className="panel knowledge-summary">
+      <summary>Value proposition and target</summary>
+      {rows.length ? (
         <dl>
-          {shown.map(([label, value]) => (
+          {rows.map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>{value}</dd>
@@ -193,58 +303,74 @@ export function CampaignBrief({
   onUpdate: (b: Brief) => void;
   onNext: () => void;
 }) {
-  const problem = knowledgeProblem(data, campaign.clientId);
+  const clientProblem = knowledgeProblem(data, campaign.clientId);
+  const problem = campaignProblem(data, campaign);
   const k = knowledgeOf(data, campaign.clientId);
   const brief = briefOf(campaign);
   const save = (part: Partial<Brief>) => onUpdate({ ...brief, ...part });
+  const targets = sectionsOf(k).filter((s) => s.kind === 'icp');
+  const target = targetOf(data, campaign);
   return (
     <>
       <div className="section-toolbar">
         <div>
-          <h3>Know what you sell and to whom, before the first message.</h3>
-          <p>{problem || 'The value proposition and ICP are validated.'}</p>
+          <h3>Who is this campaign for, and what does it offer?</h3>
+          <p>{problem || 'The value proposition and this target are confirmed.'}</p>
         </div>
-        <div className="row">
-          <Badge tone={statusTone(k)}>{statusLabels[k.knowledge_status]}</Badge>
-          {problem ? (
-            <a className="btn primary" href="#knowledge">
-              Open Knowledge
-              <ChevronRight size={16} />
-            </a>
-          ) : (
-            <Button primary onClick={onNext}>
-              Next: prospects
-              <ChevronRight size={16} />
-            </Button>
-          )}
-        </div>
+        {clientProblem || (problem && target) ? (
+          <a className="btn primary" href="#knowledge">
+            Open Knowledge
+            <ChevronRight size={16} />
+          </a>
+        ) : (
+          <Button primary disabled={!!problem} onClick={onNext}>
+            Next: prospects
+            <ChevronRight size={16} />
+          </Button>
+        )}
       </div>
-      <div className="knowledge-grid two">
-        <KnowledgeSummary data={data} campaign={campaign} />
-        <Panel title="Only for this campaign (optional)">
-          <div className="knowledge-fields">
-            <Text
-              label="What this campaign offers"
-              hint="Leave empty to use the value proposition as it is."
-              value={brief.offer}
-              onSave={(offer) => save({ offer })}
-            />
-            <Text
-              label="Who this campaign targets"
-              hint="The part of the ICP to reach. Leave empty for the whole ICP."
-              value={brief.audience}
-              onSave={(audience) => save({ audience })}
-            />
-            <Text
-              label="What we ask for"
-              hint="A call, a visit to the booth, an introduction…"
-              value={brief.ask}
-              onSave={(ask) => save({ ask })}
-              rows={2}
-            />
+      <Panel title="Target">
+        {targets.length ? (
+          <div className="target-grid" role="radiogroup" aria-label="Target">
+            {targets.map((s) => {
+              const id = s.id.slice(4);
+              const status = statusOf(k, s);
+              return (
+                <button
+                  key={s.id}
+                  role="radio"
+                  aria-checked={target?.id === id}
+                  className={`source-option ${target?.id === id ? 'selected' : ''}`}
+                  disabled={!!campaign.startedAt}
+                  onClick={() => save({ icpId: id })}
+                >
+                  <strong>{s.title}</strong>
+                  <Badge tone={tones[status]}>{statusLabels[status]}</Badge>
+                </button>
+              );
+            })}
           </div>
-        </Panel>
-      </div>
+        ) : (
+          <p className="muted">No ideal customer yet. Add one on the Knowledge page.</p>
+        )}
+      </Panel>
+      <Panel className="brief-fields" title="Only for this campaign (optional)">
+        <div className="knowledge-fields">
+          <Text
+            label="What this campaign offers"
+            hint="Leave empty to use the value proposition as it is."
+            value={brief.offer}
+            onSave={(offer) => save({ offer })}
+          />
+          <Text
+            label="What we ask for"
+            hint="A call, a visit to the booth, an introduction…"
+            value={brief.ask}
+            onSave={(ask) => save({ ask })}
+            rows={2}
+          />
+        </div>
+      </Panel>
     </>
   );
 }
