@@ -11,12 +11,15 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.86.0",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.468.0",
     "papaparse": "^5.5.3",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@electric-sql/pglite": "^0.6.0",
     "@types/papaparse": "^5.3.16",
     "@types/react": "^19.2.0",
