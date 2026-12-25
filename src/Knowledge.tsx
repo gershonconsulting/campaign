@@ -40,6 +40,7 @@ function Text({
   hint,
   value,
   onSave,
+  onType,
   rows = 3,
   placeholder,
 }: {
@@ -47,6 +48,7 @@ function Text({
   hint?: string;
   value: string;
   onSave: (v: string) => void;
+  onType?: (written: boolean) => void;
   rows?: number;
   placeholder?: string;
 }) {
@@ -58,6 +60,7 @@ function Text({
         maxLength={4000}
         defaultValue={value}
         placeholder={placeholder}
+        onInput={(e) => onType?.(!!e.currentTarget.value.trim())}
         onBlur={(e) => {
           if (e.target.value.trim() !== value) onSave(e.target.value.trim());
         }}
@@ -98,6 +101,9 @@ export type KnowledgeEditor = ReturnType<typeof useKnowledge>;
 export function SectionCard({ section: s, editor }: { section: Section; editor: KnowledgeEditor }) {
   const { k, update, say } = editor;
   const [comment, setComment] = useState<string | null>(null);
+  // Text is saved on leaving the field. A first answer can be confirmed straight away:
+  // pressing the button leaves the field first.
+  const [typed, setTyped] = useState(false);
   const status = statusOf(k, s);
   const verdict = k.verdicts[s.id];
   const icp = s.kind === 'icp' ? k.icps.find((i) => `icp:${i.id}` === s.id) : undefined;
@@ -145,6 +151,7 @@ export function SectionCard({ section: s, editor }: { section: Section; editor: 
         value={icp ? icp.description : s.text}
         rows={s.required ? 8 : 4}
         onSave={(v) => update((x) => setText(x, s.id, v))}
+        onType={setTyped}
       />
       {verdict && s.text && (
         <p className="knowledge-verdict">
@@ -156,7 +163,14 @@ export function SectionCard({ section: s, editor }: { section: Section; editor: 
       )}
       {comment === null ? (
         <div className="row">
-          <Button primary disabled={!s.text || status === 'ok'} onClick={() => say(s.id, 'ok')}>
+          <Button
+            primary
+            disabled={!typed && (!s.text || status === 'ok')}
+            onClick={() => {
+              setTyped(false);
+              say(s.id, 'ok');
+            }}
+          >
             <Check size={16} />
             Correct
           </Button>

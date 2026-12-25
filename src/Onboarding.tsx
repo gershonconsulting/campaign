@@ -1,73 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Plus, RefreshCw } from 'lucide-react';
-import { type Data, uid } from './model';
+import { useState } from 'react';
+import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { type Data, uid, usesRadar } from './model';
 import { applyDraft, knowledgeProblem, sectionsOf, statusOf } from './knowledge';
 import { SectionCard, useKnowledge } from './Knowledge';
 import { Materials } from './Materials';
-import { type RadarStatus, isLocal, radarStatus } from './store';
-import { Button, Panel } from './ui';
+import { LinkedInStep } from './LinkedInStep';
+import { useLinkedInConnect } from './LiveEngine';
+import { RadarConnection } from './RadarConnection';
+import { Button } from './ui';
 
-function RadarStep() {
-  const [status, setStatus] = useState<RadarStatus | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(!isLocal);
-  const check = () => {
-    setBusy(true);
-    setError('');
-    radarStatus()
-      .then(setStatus)
-      .catch((e) => setError(`Radar could not be checked: ${e.message}`))
-      .finally(() => setBusy(false));
-  };
-  useEffect(() => {
-    if (!isLocal) check();
-  }, []);
-  return (
-    <Panel className="radar-step">
-      {isLocal ? (
-        <p>Sign in to connect Radar.</p>
-      ) : busy ? (
-        <p role="status">Checking Radar…</p>
-      ) : error ? (
-        <p className="material-error" role="alert">
-          {error}
-        </p>
-      ) : status?.connected ? (
-        <>
-          <h3>
-            <Check size={20} /> Radar is connected
-          </h3>
-          <p>
-            {status.prospects
-              ? `${status.prospects.toLocaleString('en-US')} prospects are ready, ${status.top.toLocaleString('en-US')} of them graded A or A+.`
-              : 'No prospects are in it yet. They will appear here as Radar collects them.'}
-          </p>
-        </>
-      ) : (
-        <>
-          <h3>Radar is not connected yet</h3>
-          <p>
-            Open Radar and sign in with the same email you use here. Then come back and check again.
-          </p>
-        </>
-      )}
-      {!isLocal && (
-        <div className="row">
-          <a className="btn" href="https://radar.gershon.ai" target="_blank" rel="noreferrer">
-            Open Radar
-            <ExternalLink size={15} />
-          </a>
-          <Button onClick={check} disabled={busy}>
-            <RefreshCw size={15} />
-            Check again
-          </Button>
-        </div>
-      )}
-    </Panel>
-  );
-}
-
-/** First visit: three questions. The answers are the Knowledge page's own sections. */
+/** First visit: what is sold, to whom, then LinkedIn. Radar comes last, is optional, and is
+ * left out when Settings says No to it. The answers are the Knowledge page's own sections. */
 export function Onboarding({
   data,
   change,
@@ -94,25 +37,41 @@ export function Onboarding({
   const sold = statusOf(k, offer) === 'ok';
   const known = targets.some((s) => statusOf(k, s) === 'ok');
   const [step, setStep] = useState(!sold ? 0 : !known ? 1 : 2);
+  const linkedIn = useLinkedInConnect(data, notify);
+  const connected = !linkedIn.loading && !linkedIn.error && linkedIn.step === 'connected';
   const steps = [
-    { title: 'What do you sell?', done: sold },
-    { title: 'Who do you sell to?', done: known },
-    { title: 'Connect Radar', done: false },
+    {
+      title: 'What do you sell?',
+      hint: 'Write it in your own words, or drop your material and correct the draft.',
+      done: sold,
+    },
+    {
+      title: 'Who do you sell to?',
+      hint: 'Describe one kind of customer at a time. Each campaign will speak to one of them.',
+      done: known,
+    },
+    {
+      title: 'Connect LinkedIn',
+      hint: 'Campaign sends your invitations and messages from your own account.',
+      done: connected,
+    },
+    ...(usesRadar(data)
+      ? [
+          {
+            title: 'Connect Radar',
+            hint: 'Optional. Radar finds and grades prospects for you. You can do this later in Settings.',
+            done: false,
+          },
+        ]
+      : []),
   ];
+  const last = step >= steps.length - 1;
   return (
     <div className="onboarding">
       <div className="page-heading">
         <div>
           <h1>{steps[step].title}</h1>
-          <p>
-            {
-              [
-                'Write it in your own words, or drop your material and correct the draft.',
-                'Describe one kind of customer at a time. Each campaign will speak to one of them.',
-                'Radar finds and grades your prospects. Campaign writes to them.',
-              ][step]
-            }
-          </p>
+          <p>{steps[step].hint}</p>
         </div>
       </div>
       <ol className="onboarding-steps">
@@ -125,6 +84,7 @@ export function Onboarding({
             >
               <span className="wizard-check">{s.done ? <Check size={15} /> : i + 1}</span>
               {s.title}
+              {i === 3 && <small>Optional</small>}
             </button>
           </li>
         ))}
@@ -153,7 +113,8 @@ export function Onboarding({
           </Button>
         </>
       )}
-      {step === 2 && <RadarStep />}
+      {step === 2 && <LinkedInStep linkedIn={linkedIn} connected={connected} />}
+      {step === 3 && <RadarConnection />}
       <div className="onboarding-foot">
         {step > 0 ? (
           <Button onClick={() => setStep(step - 1)}>
@@ -163,13 +124,17 @@ export function Onboarding({
         ) : (
           <Button onClick={() => navigate('overview')}>Do this later</Button>
         )}
-        {step < 2 ? (
+        {!last ? (
           <Button primary disabled={!steps[step].done} onClick={() => setStep(step + 1)}>
             Next
             <ChevronRight size={16} />
           </Button>
         ) : (
-          <Button primary disabled={!!knowledgeProblem(data, clientId)} onClick={onCreate}>
+          <Button
+            primary
+            disabled={!!knowledgeProblem(data, clientId) || !connected}
+            onClick={onCreate}
+          >
             Create your first campaign
             <ChevronRight size={16} />
           </Button>

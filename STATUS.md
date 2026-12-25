@@ -60,7 +60,10 @@ Last updated: 2026-12-25
 - ✅ `campaign-writer` drafts empty sections and proposes messages per target. It never saves or sends.
   Unconfirmed sections are not used. 40 requests a day per workspace. Model claude-opus-5-6, fallback
   claude-opus-4-8 named explicitly. Never use Fable (Olivier), so never `fallbacks: "default"`.
-- ✅ Onboarding (`#onboarding`): what you sell, who you sell to, Radar status.
+- ✅ Onboarding (`#onboarding`), order set by Olivier 2026-12-25: what you sell, who you sell to, connect LinkedIn, then
+  Radar as an optional step. Settings > General shows the Radar connection; No there removes the step. Someone who
+  connects LinkedIn from onboarding comes back to it (LinkedIn's sign-in itself returns to `#senders`).
+- ✅ Olivier's knowledge base copied from Publish 2026-12-25; every section is his to confirm.
 - ✅ Migrations 202612260002 and 003 installed 2026-12-25; functions campaign-api and campaign-writer pinned to the merge commit.
 - ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
 - ❌ The writer has only been tested with simulated answers, not against the real Claude API.
