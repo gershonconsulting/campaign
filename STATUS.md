@@ -12,13 +12,14 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ database, function and schedule running since 2026-12-25 11:22 AM New York (Olivier's OK), ❌ site not published yet
+## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ live 2026-12-25 (Olivier's OK)
 - ✅ Interest: Pulse's keyword rules (`_shared/pulse/`, copied from Pulse 5.16.1) plus a few phrases for answers
   they left at Medium (`_shared/rating.ts`). Pulse's AI fallback is not included: Campaign has no key for it.
 - ✅ Fit: Pulse has no automatic Fit, so Radar's grade is used (A High, B Medium, C/D Low), else the job title.
 - ✅ No message text stored; the reason is one word from a fixed list. A rating set by hand always wins.
-- Last 30 days only, one person every two minutes; older replies get Fit only.
-- ✅ Function `campaign-rating` is a one-line import of this repository at a fixed commit (e99247f); to update, change the commit and deploy again. ❌ Left: publish the site.
+- Last 30 days only; older replies get Fit only. At most 30 people a day (its share of Unipile's 100 a day),
+  starting 2026-12-26 10:10 AM New York: 2 of about 50 were rated before the daily limit was reached.
+- ✅ Function `campaign-rating` is a one-line import of this repository at a fixed commit; to update, change the commit and deploy again.
 
 ## Team access for follow-ups (2026-12-25, Olivier: "give access just like in radar"; chose read only)
 - ✅ Migration 202612250010 installed and `campaign-conversation` online 2026-12-25.

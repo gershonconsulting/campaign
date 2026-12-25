@@ -67,13 +67,16 @@ export async function rateNext(rpc: Rpc, read = readConversation) {
   if (!next) return { rated: 0 };
   const who = { p_workspace: next.workspace, p_source: next.source, p_id: next.id };
   try {
-    const { chat, messages } = await read(next);
-    if (chat && !next.chat && next.source === 'botdog')
-      await rpc('campaign_conversation_found', {
-        p_workspace: next.workspace,
-        p_id: next.id,
-        p_chat: chat,
-      });
+    // The thread id is kept before the messages are read: after a refusal, the
+    // next try does not spend two more calls of the daily limit to find it.
+    const { messages } = await read(next, async (chat) => {
+      if (next.source === 'botdog')
+        await rpc('campaign_conversation_found', {
+          p_workspace: next.workspace,
+          p_id: next.id,
+          p_chat: chat,
+        });
+    });
     const { interest, reason } = rateConversation(messages);
     await rpc('campaign_rating_save', { ...who, p_interest: interest, p_reason: reason });
     return { rated: 1 };
@@ -81,7 +84,7 @@ export async function rateNext(rpc: Rpc, read = readConversation) {
     if (!(error instanceof UnipileError)) throw error;
     // A full window: next run, same person. Anything else: tomorrow, so nobody blocks the list.
     if (error.status === 429) await rpc('campaign_rating_release', who);
-    else console.error('Campaign rating provider error', error.status, error.code);
+    console.error('Campaign rating provider error', error.status, error.code, error.detail || '');
     return { rated: 0 };
   }
 }

@@ -155,8 +155,9 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
     'old-2': 'private words, no thank you',
     'old-4': 'private words, not interested',
   };
-  const read = async (x: any) => {
+  const read = async (x: any, found?: (chat: string) => PromiseLike<unknown>) => {
     if (x.slug === 'old-3') throw new UnipileError(404, 'gone', 'gone');
+    if (!x.chat) await found?.(`chat-${x.slug}`);
     return {
       chat: `chat-${x.slug}`,
       messages: [{ mine: false, at: '', files: 0, text: said[x.slug] }],
@@ -195,10 +196,17 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
     await q(
       `update campaign_engine.reply_ratings set checked_at=now()-interval '2 days' where reply_id='lead1'`,
     );
-    const busy = async () => {
-      throw new UnipileError(429, 'limiter/local', 'full');
+    await q(`update campaign_engine.history_replies set chat_id=null where id='lead1'`);
+    const busy = async (_: unknown, found?: (chat: string) => PromiseLike<unknown>) => {
+      await found?.('chat-old-1');
+      throw new UnipileError(429, 'api/too_many_requests', 'full');
     };
     assert.deepEqual(await rateNext(rpc, busy), { rated: 0 });
+    assert.equal(
+      await v(`select chat_id v from campaign_engine.history_replies where id='lead1'`),
+      'chat-old-1',
+      'the thread found before the refusal is kept',
+    );
     assert.equal((await list()).lead1.interest, 'High', 'the earlier rating stays');
     assert.deepEqual(await rateNext(rpc, read), { rated: 1 });
   });
