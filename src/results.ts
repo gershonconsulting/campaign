@@ -41,6 +41,7 @@ export type FollowUp = {
   fit?: Level | null;
   interest?: Level | null;
   reason?: string | null;
+  fit_from?: 'radar' | 'title' | 'no_target' | null;
   fit_by_hand?: boolean;
   interest_by_hand?: boolean;
   can_rate?: boolean;
@@ -56,6 +57,11 @@ export const REASON_LABEL: Record<string, string> = {
   selling: 'Selling something to you',
   greeting: 'Greeting only',
   unreadable: 'The conversation could not be read',
+};
+export const FIT_LABEL: Record<string, string> = {
+  radar: "Profile compared with Gershon's ICP in Radar",
+  title: "Job title compared with Gershon's ICP in Radar",
+  no_target: 'This campaign has no target customer to compare with yet',
 };
 /** '' matches everyone, 'none' the people without a rating. */
 export const hasLevel = (value: Level | null | undefined, wanted: string) =>
