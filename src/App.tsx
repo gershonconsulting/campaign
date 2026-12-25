@@ -78,6 +78,8 @@ import Sequence from './Sequence';
 import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
 import { campaignProblem, knowledgeProblem } from './knowledge';
 import { Onboarding } from './Onboarding';
+import { backToOnboarding } from './LinkedInStep';
+import { RadarConnection } from './RadarConnection';
 import { Writer } from './Writer';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
@@ -168,7 +170,11 @@ export default function App() {
         latest.current = r.data;
         setData(r.data);
         // First visit: ask what is sold and to whom before anything else.
-        if (!location.hash.slice(1) && knowledgeProblem(r.data, r.data.clients[0]?.id || 'main'))
+        if (backToOnboarding()) navigate('onboarding');
+        else if (
+          !location.hash.slice(1) &&
+          knowledgeProblem(r.data, r.data.clients[0]?.id || 'main')
+        )
           navigate('onboarding');
       })
       .catch((e) => setError(e.message))
@@ -2028,6 +2034,7 @@ function SettingsView({
               value={usesRadar(data)}
               onChange={(radar) => set({ radar })}
             />
+            {usesRadar(data) && <RadarConnection />}
           </Panel>
           <Panel title="Sending controls">
             <p className="muted">

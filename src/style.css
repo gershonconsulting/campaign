@@ -3528,3 +3528,7 @@ select.rating {
 .brief-fields {
   margin-top: 20px;
 }
+.onboarding-steps small {
+  color: var(--muted);
+  font-weight: 400;
+}

@@ -43,3 +43,16 @@ test('there is no Contacts page; prospects stay inside their campaign', async ()
   assert.match(app, /\['campaigns', 'contacts'\]\.includes\(page\)/); // old address opens Campaigns
   assert.match(app, /<Contacts[^>]*campaignId=/);
 });
+
+test('onboarding connects LinkedIn before Radar, and Radar never blocks the end', async () => {
+  const src = await readFile('src/Onboarding.tsx', 'utf8');
+  const titles = [...src.matchAll(/title: '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(titles, [
+    'What do you sell?',
+    'Who do you sell to?',
+    'Connect LinkedIn',
+    'Connect Radar',
+  ]);
+  assert.match(src, /usesRadar\(data\)\s*\?/); // No in Settings removes the step
+  assert.doesNotMatch(src.slice(src.indexOf('Create your first campaign') - 400), /radar/i);
+});
