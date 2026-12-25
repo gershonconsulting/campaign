@@ -22,6 +22,7 @@ import {
   profileUrl,
   rate,
   REASON_LABEL,
+  FIT_LABEL,
   STATE_LABEL,
   STATUS_LABEL,
   sum,
@@ -352,9 +353,7 @@ function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
     ? 'Set by hand'
     : kind === 'interest'
       ? REASON_LABEL[p.reason || ''] || 'Not rated yet'
-      : value
-        ? 'From your target profile in Radar'
-        : 'No job title to rate';
+      : FIT_LABEL[p.fit_from || ''] || 'No job title to compare';
   const tone = `rating ${(value || 'none').toLowerCase()}`;
   if (!p.can_rate)
     return (
@@ -931,6 +930,10 @@ export function FollowUps() {
                 options={levelOptions('interest')}
               />
             </div>
+            <p className="muted">
+              Interest comes from the prospect's last answer. Fit compares the profile with the ICP;
+              until campaigns have their own target customer, that is Gershon's ICP in Radar.
+            </p>
             <Panel title={`${n(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>
               <PeopleLinks list={list.slice(0, limit)} />
               {!list.length && (

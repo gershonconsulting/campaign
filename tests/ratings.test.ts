@@ -3,10 +3,35 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { hasLevel, REASON_LABEL } from '../src/results.ts';
-import { interestOf, rateConversation, rateNext } from '../supabase/functions/_shared/rating.ts';
+import {
+  botdogReply,
+  interestOf,
+  rateConversation,
+  rateNext,
+} from '../supabase/functions/_shared/rating.ts';
 import { UnipileError } from '../supabase/functions/_shared/unipile-v2.ts';
 
 const REASONS = Object.keys(REASON_LABEL);
+
+test('the last message in Botdog counts only when it is theirs', () => {
+  const lead = {
+    hasUnreadReply: true,
+    lastMessage: 'Yes',
+    repliedAt: '2026-12-20T10:00:00Z',
+    events: [
+      { type: 'LINKEDIN_MESSAGE_SENT', createdAt: '2026-12-19T10:00:00Z' },
+      // The rest of the sequence is cancelled after a reply.
+      { type: 'LINKEDIN_MESSAGE_SKIPPED', createdAt: '2026-12-21T10:00:00Z' },
+    ],
+  };
+  const sent = { type: 'LINKEDIN_MESSAGE_SENT', createdAt: '2026-12-21T10:00:00Z' };
+  assert.equal(botdogReply(lead), 'Yes');
+  assert.equal(botdogReply({ ...lead, hasUnreadReply: false }), null);
+  assert.equal(botdogReply({ ...lead, events: [...lead.events, sent] }), null);
+  assert.equal(botdogReply({ ...lead, repliedAt: null }), null);
+  assert.equal(botdogReply({ ...lead, lastMessage: null }), null);
+  assert.equal(botdogReply({}), null);
+});
 
 test('interest follows the rules of Pulse', () => {
   // All texts are made up.
@@ -89,6 +114,7 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
     '202612250020_campaign_reply_ratings',
     '202612250030_campaign_botdog_chats',
     '202612250040_campaign_conversation_links',
+    '202612260006_campaign_rating_rules',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -149,6 +175,10 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
       [1, 2, 3, 4, 5].map((n) => f[`lead${n}`].fit),
       ['High', 'Low', 'Medium', null, 'Low'],
     );
+    assert.deepEqual(
+      [1, 3, 4].map((n) => f[`lead${n}`].fit_from),
+      ['radar', 'title', null],
+    );
     assert.equal(f.lead1.interest, null);
   });
 
@@ -165,15 +195,17 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
       messages: [{ mine: false, at: '', files: 0, text: said[x.slug] }],
     };
   };
+  // Botdog knows nothing useful about these people.
+  const get = async (): Promise<any> => ({ hasUnreadReply: false });
   await t.test('recent replies are rated once, and no words are kept', async () => {
     for (const rated of [1, 1, 0, 1, 0])
-      assert.deepEqual(await rateNext(rpc, read), { rated }, 'newest first, then nobody');
+      assert.deepEqual(await rateNext(rpc, { read, get }), { rated }, 'newest first, then nobody');
     const f = await list();
     assert.deepEqual(
       [1, 2, 3, 4, 5].map((n) => f[`lead${n}`].interest),
       ['High', 'Low', null, 'Low', null],
     );
-    assert.equal(f.lead4.fit, 'Low', 'a refusal is a low fit when nothing else is known');
+    assert.equal(f.lead4.fit, null, 'what they answered never changes Fit');
     assert.equal(
       await v(`select chat_id v from campaign_engine.history_replies where id='lead1'`),
       'chat-old-1',
@@ -201,22 +233,51 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
 
   await t.test('a full rate window keeps the turn for the next run', async () => {
     await q(
-      `update campaign_engine.reply_ratings set checked_at=now()-interval '2 days' where reply_id='lead1'`,
+      `update campaign_engine.reply_ratings set checked_at=now()-interval '2 days',rated_at=now()-interval '2 days' where reply_id='lead1'`,
     );
     await q(`update campaign_engine.history_replies set chat_id=null where id='lead1'`);
     const busy = async (_: unknown, found?: (chat: string) => PromiseLike<unknown>) => {
       await found?.('chat-old-1');
       throw new UnipileError(429, 'api/too_many_requests', 'full');
     };
-    assert.deepEqual(await rateNext(rpc, busy), { rated: 0 });
+    assert.deepEqual(await rateNext(rpc, { read: busy, get }), { rated: 0 });
     assert.equal(
       await v(`select chat_id v from campaign_engine.history_replies where id='lead1'`),
       'chat-old-1',
       'the thread found before the refusal is kept',
     );
     assert.equal((await list()).lead1.interest, 'High', 'the earlier rating stays');
-    assert.deepEqual(await rateNext(rpc, read), { rated: 1 });
+    assert.deepEqual(await rateNext(rpc, { read, get }), { rated: 1 });
   });
+
+  await t.test(
+    'a newer answer is read in Botdog, several in one run, without LinkedIn',
+    async () => {
+      await q(`update campaign_engine.reply_ratings set checked_at=now()-interval '2 days',
+      rated_at=now()-interval '9 days' where reply_id in ('lead1','lead2')`);
+      const at = '2026-12-20T10:00:00.000Z';
+      const lead = { hasUnreadReply: true, repliedAt: at };
+      const asked: string[] = [];
+      const fromBotdog = async (path: string) => {
+        asked.push(path);
+        return path === 'leads/lead1'
+          ? { ...lead, lastMessage: 'private words, no thank you' }
+          : {};
+      };
+      const never = async () => assert.fail('LinkedIn must not be asked');
+      await q(
+        `insert into public.config(owner_key,key,value) values('own1','botdog_api_key','fake')`,
+      );
+      assert.deepEqual(
+        await rateNext(rpc, { linkedin: false, most: 60, read: never as any, get: fromBotdog }),
+        { rated: 1 },
+      );
+      assert.deepEqual([...new Set(asked)], ['leads/lead1', 'leads/lead2']);
+      const f = await list();
+      assert.deepEqual([f.lead1.interest, f.lead1.fit], ['Low', 'High']);
+      assert.equal(f.lead2.interest, 'Low', 'the earlier rating stays');
+    },
+  );
 
   await t.test('a rating by hand wins until it is cleared', async () => {
     const set = (value: string | null) =>
@@ -255,7 +316,7 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
     );
     await as(helper);
     const f = await list();
-    assert.deepEqual([f.lead1.fit, f.lead1.interest, f.lead1.can_rate], ['High', 'High', false]);
+    assert.deepEqual([f.lead1.fit, f.lead1.interest, f.lead1.can_rate], ['High', 'Low', false]);
     await assert.rejects(rpc('campaign_reply_rate', args), /membership/);
     const may = (r: string, x: string) =>
       v('select has_function_privilege($1,$2,$3) v', [r, `public.${x}`, 'execute']);

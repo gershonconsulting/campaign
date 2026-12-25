@@ -1845,6 +1845,9 @@ td strong {
 .setting-list-item small {
   margin-left: auto;
 }
+.section-intro {
+  margin-bottom: 20px;
+}
 .yes-no {
   display: inline-flex;
   flex: none;
