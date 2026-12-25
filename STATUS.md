@@ -13,8 +13,8 @@ Last updated: 2026-12-25
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
 ## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well") ❌ not published yet
-- ✅ Manage > Reports (`src/Reports.tsx`): weekly and monthly, Campaign and Botdog together, from the results the
-  app already loads. No database change. The Reports section in Settings stays.
+- ✅ Manage > Reports (`src/Reports.tsx`): weekly and monthly, our own campaigns only (Olivier's choice on
+  2026-12-25: no Botdog, no hidden campaigns), from the results the app already loads. No database change. The Reports section in Settings stays.
 - Weeks run Monday to Sunday and open on the last full week. The current month stops at yesterday and is compared
   with the same days of the month before (`reportPeriod` in `src/results.ts`, tests/reports.test.ts).
 

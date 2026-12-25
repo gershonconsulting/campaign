@@ -20,6 +20,8 @@ export type ResultCampaign = {
   last_at: string | null;
   synced_at: string | null;
   todo: number;
+  /** Missing until the database can hide campaigns. */
+  hidden?: boolean;
 };
 export type Daily = { c: string; d: string; i: number; a: number; m: number; r: number };
 export type Results = { generated_at: string; campaigns: ResultCampaign[]; daily: Daily[] };
@@ -164,6 +166,13 @@ export function buckets(daily: Daily[], from: string, to: string, campaign = '')
     ((b.i += x.i), (b.a += x.a), (b.m += x.m), (b.r += x.r));
   }
   return [...out.values()];
+}
+
+/** Reports leave out Botdog and the hidden campaigns (Olivier, 2026-12-25: "our campaigns only"). */
+export function ownCampaigns(data: Results): Results {
+  const campaigns = data.campaigns.filter((c) => c.source === 'campaign' && !c.hidden);
+  const ids = new Set(campaigns.map((c) => c.id));
+  return { ...data, campaigns, daily: data.daily.filter((x) => ids.has(x.c)) };
 }
 
 export type Report = 'week' | 'month';

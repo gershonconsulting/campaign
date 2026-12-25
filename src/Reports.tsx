@@ -4,6 +4,7 @@ import { Gate, Heading, n, PeopleLinks, useResults } from './Results';
 import {
   buckets,
   newYorkDay,
+  ownCampaigns,
   rate,
   reportPeriod,
   sum,
@@ -75,7 +76,7 @@ export default function Reports() {
   };
   return (
     <>
-      <Heading title="Reports" description="Your weekly and monthly results, for every campaign.">
+      <Heading title="Reports" description="Weekly and monthly results of your own campaigns.">
         {null}
       </Heading>
       <div className="tabs">
@@ -87,17 +88,20 @@ export default function Reports() {
         </button>
       </div>
       <Gate>
-        {(data) => (
-          <Body
-            data={data}
-            kind={kind}
-            period={period}
-            earlier={
-              data.daily.some((x) => x.d < period.from) ? () => setChosen(back + 1) : undefined
-            }
-            later={back > (current ? 0 : 1) ? () => setChosen(back - 1) : undefined}
-          />
-        )}
+        {(all) => {
+          const data = ownCampaigns(all);
+          return (
+            <Body
+              data={data}
+              kind={kind}
+              period={period}
+              earlier={
+                data.daily.some((x) => x.d < period.from) ? () => setChosen(back + 1) : undefined
+              }
+              later={back > (current ? 0 : 1) ? () => setChosen(back - 1) : undefined}
+            />
+          );
+        }}
       </Gate>
     </>
   );
@@ -126,6 +130,7 @@ function Body({
     .filter(({ t }) => t.i || t.a || t.m || t.r)
     .sort((x, y) => y.t.r - x.t.r || y.t.m + y.t.i - x.t.m - x.t.i);
   const replied = people
+    .filter((p) => data.campaigns.some((c) => c.id === p.campaign_id))
     .filter((p) => newYorkDay(p.at) >= from && newYorkDay(p.at) <= to)
     .sort((x, y) => Number(x.done) - Number(y.done) || Date.parse(y.at) - Date.parse(x.at));
   const title = `${span(from, to)}, ${to.slice(0, 4)}`;
@@ -155,7 +160,6 @@ function Body({
                 `campaign-report-${from}-${to}.csv`,
                 rows.map(({ c, t }) => ({
                   campaign: c.name,
-                  sent_with: c.source === 'botdog' ? 'Botdog' : 'Campaign',
                   from,
                   to,
                   invitations: t.i,
@@ -212,7 +216,7 @@ function Body({
                       <a className="campaign-name" href={`#results/${c.id}`}>
                         <span>
                           <strong title={c.name}>{c.name}</strong>
-                          <small>Sent with {c.source === 'botdog' ? 'Botdog' : 'Campaign'}</small>
+                          <small>{c.sender}</small>
                         </span>
                       </a>
                     </td>
@@ -249,8 +253,8 @@ function Body({
       </Panel>
       <p className="muted report-note">
         Days are New York days, and weeks run from Monday to Sunday. Acceptances and replies count
-        on the day they arrive, even when the invitation or message went out earlier. Botdog counts
-        its replies slightly differently from its list of people, so the two can differ.
+        on the day they arrive, even when the invitation or message went out earlier. Campaigns sent
+        with Botdog are not included.
       </p>
     </>
   );
