@@ -1,4 +1,4 @@
-import { findChat, lines, readConversation } from '../_shared/conversation.ts';
+import { lines, readConversation } from '../_shared/conversation.ts';
 const equal = (a: unknown, b: unknown) => {
   if (JSON.stringify(a) !== JSON.stringify(b))
     throw new Error(`${JSON.stringify(a)} is not ${JSON.stringify(b)}`);
@@ -65,8 +65,6 @@ Deno.test('a conversation is found by person, read once, and nothing is written'
     equal(paths.splice(0), ['users/fake', 'users/P1/chat', 'chats/chat1/messages']);
     equal((await readConversation({ ...target, chat: 'chat9' })).messages.length, 1);
     equal(paths.splice(0), ['chats/chat9/messages']);
-    equal(await findChat('acc_fake', 'fake'), 'chat1');
-    equal(paths.splice(0), ['users/fake', 'users/P1/chat']);
     equal(await readConversation({ ...target, slug: 'gone' }), { chat: null, messages: [] });
   } finally {
     globalThis.fetch = original;

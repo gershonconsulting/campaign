@@ -26,7 +26,7 @@ export function lines(messages: ProviderMessage[]): Line[] {
 }
 
 /** The existing one-to-one conversation with a person, or null. Read-only. */
-export async function findChat(account: string, slug: string): Promise<string | null> {
+async function findChat(account: string, slug: string): Promise<string | null> {
   try {
     const user = await getUser(account, slug);
     // Answers a ChatLookup: one entry per inbox (verified live 2026-12-25).

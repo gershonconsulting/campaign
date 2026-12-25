@@ -12,13 +12,16 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Conversation links (2026-12-25, Olivier: "correct links of the conversation like we do in Pulse") ✅ built and tested, ❌ not installed
+## Conversation links (2026-12-25, Olivier: "we need the actual link collected")
 
-- "Open conversation" goes to the exact LinkedIn thread. Botdog people have none saved: the first click looks
-  it up (`campaign-conversation` with `find: true`, no message read) and keeps the id; the rating run does too.
-  No answer within 10 seconds: the conversation with that person (`compose/?recipient=`), as before.
+- The button opens the exact conversation and says where: LinkedIn's thread when known ("Open conversation"),
+  else Botdog's inbox ("Open in Botdog"), else the profile ("Open profile"). Links checked on his account.
+- LinkedIn's `compose/?recipient=` link is gone: it opens an empty page for people without a conversation.
+- `campaign-history` collects Botdog's chat id and sending account ahead of time (`GET /leads/{id}`, 100 people
+  a run, no message kept, no LinkedIn call). LinkedIn thread ids come from the rating run: Unipile allows 100
+  requests a day per kind, so 30 people a day.
 - Every page now opens at its top; a campaign link from far down Follow-ups looked like it did nothing.
-- ❌ To install, after the ratings: migration 202612250030, function `campaign-conversation`, then the site.
+- ✅ Migration 202612250030 and `campaign-history` installed. ❌ Migration 202612250040, then the site.
 
 ## Reply ratings (2026-12-25, Olivier: "Use the code from pulse", "Fit high medium low, interest high medium low") ✅ database, function and schedule running since 2026-12-25 11:22 AM New York (Olivier's OK), ❌ site not published yet
 - ✅ Interest: Pulse's keyword rules (`_shared/pulse/`, copied from Pulse 5.16.1) plus a few phrases for answers
