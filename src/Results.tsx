@@ -10,21 +10,25 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { campaignPeople, followUps, markFollowUps, results } from './store';
+import { campaignPeople, followUps, markFollowUps, rateReply, results } from './store';
 import {
   buckets,
   conversationUrl,
   daysAgo,
   FOLLOW_UP_DAYS,
   followUpStatus,
+  hasLevel,
+  LEVELS,
   profileUrl,
   rate,
+  REASON_LABEL,
   STATE_LABEL,
   STATUS_LABEL,
   sum,
   verdict,
   type Bucket,
   type FollowUp,
+  type Level,
   type People,
   type ResultCampaign,
   type Results,
@@ -41,6 +45,7 @@ type State = {
   error: string;
   reload: () => void;
   setDone: (items: FollowUp[], done: boolean) => Promise<void>;
+  setRating: (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) => Promise<void>;
 };
 const Ctx = createContext<State>({
   data: undefined,
@@ -49,6 +54,7 @@ const Ctx = createContext<State>({
   error: '',
   reload: () => {},
   setDone: async () => {},
+  setRating: async () => {},
 });
 export const useResults = () => useContext(Ctx);
 
@@ -100,9 +106,29 @@ export function ResultsProvider({
     }
     setTick((x) => x + 1);
   };
+  const setRating = async (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) => {
+    if (value)
+      setPeople((list) =>
+        list.map((x) => (x.id === p.id ? { ...x, [kind]: value, [`${kind}_by_hand`]: true } : x)),
+      );
+    try {
+      await rateReply(p, kind, value);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setTick((x) => x + 1);
+  };
   return (
     <Ctx.Provider
-      value={{ data, people, helper, error, reload: () => setTick((x) => x + 1), setDone }}
+      value={{
+        data,
+        people,
+        helper,
+        error,
+        reload: () => setTick((x) => x + 1),
+        setDone,
+        setRating,
+      }}
     >
       {children}
     </Ctx.Provider>
@@ -315,6 +341,45 @@ function CampaignRows({
   );
 }
 
+/** Fit or Interest, as in Pulse. Members can correct it; a helper only reads it. */
+function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
+  const { setRating } = useResults();
+  const value = p[kind],
+    byHand = p[`${kind}_by_hand`],
+    label = kind === 'fit' ? 'Fit' : 'Interest';
+  if (value === undefined) return null;
+  const why = byHand
+    ? 'Set by hand'
+    : kind === 'interest'
+      ? REASON_LABEL[p.reason || ''] || 'Not rated yet'
+      : value
+        ? 'From your target profile in Radar'
+        : 'No job title to rate';
+  const tone = `rating ${(value || 'none').toLowerCase()}`;
+  if (!p.can_rate)
+    return (
+      <span className={tone} title={why}>
+        {label}: {value || '–'}
+      </span>
+    );
+  return (
+    <select
+      className={tone}
+      title={`${why}. Click to change.`}
+      aria-label={`${label} of ${p.name || p.slug}`}
+      value={value || ''}
+      onChange={(e) => setRating(p, kind, (e.target.value || null) as Level | null)}
+    >
+      <option value="">{value ? 'Automatic' : `${label}: –`}</option>
+      {LEVELS.map((l) => (
+        <option key={l} value={l}>
+          {label}: {l}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCampaign?: boolean }) {
   const { setDone, helper } = useResults();
   const [reading, setReading] = useState<FollowUp | null>(null);
@@ -333,6 +398,10 @@ function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCamp
                 {helper ? p.campaign : <a href={`#results/${p.campaign_id}`}>{p.campaign}</a>}
               </small>
             )}
+          </span>
+          <span className="ratings">
+            <Rating p={p} kind="fit" />
+            <Rating p={p} kind="interest" />
           </span>
           <time title={new Date(p.at).toLocaleString()}>Replied {day(p.at)}</time>
           <Button primary={helper} onClick={() => setReading(p)}>
@@ -782,10 +851,17 @@ function Everyone({ id }: { id: string }) {
   );
 }
 
+const levelOptions = (kind: string) => [
+  { value: '', label: `Any ${kind}` },
+  ...LEVELS.map((l) => ({ value: l, label: `${l} ${kind}` })),
+  { value: 'none', label: `No ${kind} rating` },
+];
 export function FollowUps() {
   const { people, helper, error } = useResults();
   const [show, setShow] = useState('todo'),
     [campaign, setCampaign] = useState(''),
+    [fit, setFit] = useState(''),
+    [interest, setInterest] = useState(''),
     [search, setSearch] = useState(''),
     [limit, setLimit] = useState(50);
   const list = useMemo(() => {
@@ -793,9 +869,11 @@ export function FollowUps() {
       (p) =>
         (show === 'all' || followUpStatus(p) === show) &&
         (!campaign || p.campaign_id === campaign) &&
+        hasLevel(p.fit, fit) &&
+        hasLevel(p.interest, interest) &&
         `${p.name} ${p.company}`.toLowerCase().includes(search.toLowerCase()),
     );
-  }, [people, show, campaign, search]);
+  }, [people, show, campaign, fit, interest, search]);
   const names = [...new Map(people.map((p) => [p.campaign_id, p.campaign]))];
   return (
     <>
@@ -836,6 +914,13 @@ export function FollowUps() {
                   { value: '', label: 'All campaigns' },
                   ...names.map(([value, label]) => ({ value, label })),
                 ]}
+              />
+              <Select label="Fit" value={fit} onChange={setFit} options={levelOptions('fit')} />
+              <Select
+                label="Interest"
+                value={interest}
+                onChange={setInterest}
+                options={levelOptions('interest')}
               />
             </div>
             <Panel title={`${n(list.length)} ${list.length === 1 ? 'person' : 'people'}`}>

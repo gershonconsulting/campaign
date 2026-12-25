@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
 import type { EngineLive } from './live';
-import type { FollowUp, People, Results } from './results';
+import type { FollowUp, Level, People, Results } from './results';
 import { linkedInEnabled, noAccess } from './signin';
 import { inviteToken, type Access, type Line, type Teammate, type TeamRole } from './team';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
@@ -115,6 +115,10 @@ export async function markFollowUps(items: FollowUp[], done: boolean) {
       await read('campaign_followup_done', { p_source: source, p_ids: ids, p_done: done });
   }
 }
+/** Corrects one rating by hand; null goes back to the automatic one. */
+export const rateReply = (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) =>
+  read('campaign_reply_rate', { p_source: p.source, p_id: p.id, p_kind: kind, p_value: value });
+
 // An invitation is remembered across the trip to LinkedIn's sign-in page.
 const INVITE = 'gershon-campaign-invite';
 if (typeof location !== 'undefined') {

@@ -35,7 +35,29 @@ export type FollowUp = {
   campaign: string;
   at: string;
   done: boolean;
+  // Missing until the ratings are installed in the database.
+  fit?: Level | null;
+  interest?: Level | null;
+  reason?: string | null;
+  fit_by_hand?: boolean;
+  interest_by_hand?: boolean;
+  can_rate?: boolean;
 };
+export const LEVELS = ['High', 'Medium', 'Low'] as const;
+export type Level = (typeof LEVELS)[number];
+export const REASON_LABEL: Record<string, string> = {
+  interested: 'Shows interest or asks for something',
+  replied: 'Answered, without a clear yes or no',
+  declined: 'Said no',
+  later: 'Not now, maybe later',
+  away: 'Away or out of office',
+  selling: 'Selling something to you',
+  greeting: 'Greeting only',
+  unreadable: 'The conversation could not be read',
+};
+/** '' matches everyone, 'none' the people without a rating. */
+export const hasLevel = (value: Level | null | undefined, wanted: string) =>
+  !wanted || (wanted === 'none' ? !value : value === wanted);
 export type PersonRow = {
   id: string;
   name: string;
