@@ -3255,3 +3255,72 @@ select.rating {
     width: 100%;
   }
 }
+.teammate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid #efeff2;
+}
+.teammate:last-child {
+  border-bottom: 0;
+}
+.teammate .grow {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.teammate small,
+.teammate .grow a {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.teammate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.conversation {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.conversation ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.conversation li {
+  max-width: 82%;
+  justify-self: start;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #f4f4f6;
+}
+.conversation li.mine {
+  justify-self: end;
+  background: #fff1ef;
+}
+.conversation li p {
+  margin: 5px 0 0;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.conversation li small {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.helper-shell main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 28px 24px 60px;
+}
+.settings-layout form > p.muted {
+  margin: 0 0 16px;
+}

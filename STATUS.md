@@ -21,6 +21,14 @@ Last updated: 2026-12-25
 - ❌ To install, in this order: migration 202612250010 (team), migration 202612250020, function
   `campaign-rating`, supabase/ops/install-rating-cron.sql, then the site.
 
+## Team access for follow-ups (2026-12-25, Olivier: "give access just like in radar"; chose read only)
+- Settings > Team: name, LinkedIn profile, optional email, level, personal one-use link (`/?invite=`).
+- Follow-ups level: a `campaign_team` row, never a `campaign_members` row, so every other function
+  refuses it. New follow-up functions must check `campaign_engine.followup_workspace()`. Full = admin.
+- `campaign-conversation` reads one conversation live (only people on the follow-up list), sends
+  nothing, stores no text; `history_replies.chat_id` keeps the thread id only.
+- Provider calls share the 8-a-minute limiter with sending. One person belongs to one workspace.
+
 ## App icon (2026-12-24, picture supplied by Olivier)
 - ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
 

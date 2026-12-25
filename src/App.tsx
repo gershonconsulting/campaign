@@ -53,7 +53,8 @@ import {
   isLocal,
   supabase,
   providerAction,
-  workspaceName,
+  openAccess,
+  invited,
   linkedInReady,
   signInWithLinkedIn,
 } from './store';
@@ -74,6 +75,8 @@ import Sequence from './Sequence';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
+import Team from './Team';
+import type { Access } from './team';
 import { exportCsv } from './export';
 type Change = (fn: (d: Data) => Data) => void;
 const date = (v: string) =>
@@ -106,7 +109,8 @@ export default function App() {
     [create, setCreate] = useState(false),
     [mobile, setMobile] = useState(false),
     [saving, setSaving] = useState(false),
-    [workspace, setWorkspace] = useState('Workspace');
+    [access, setAccess] = useState<Access | null>(null);
+  const workspace = access?.workspace || 'Workspace';
   const revision = useRef(0),
     pending = useRef(Promise.resolve()),
     latest = useRef<Data | null>(null),
@@ -136,13 +140,17 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     setLoading(true);
-    workspaceName().then(setWorkspace);
-    loadData()
-      .then((r) => {
+    setAccess(null);
+    setData(null);
+    openAccess()
+      .then(async (me) => {
+        setAccess(me);
+        setError('');
+        if (me.role === 'followup') return;
+        const r = await loadData();
         revision.current = r.revision;
         latest.current = r.data;
         setData(r.data);
-        setError('');
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -185,6 +193,7 @@ export default function App() {
         <h2>Opening Campaign…</h2>
       </div>
     );
+  if (access?.role === 'followup') return <Helper workspace={workspace} />;
   if (!data)
     return (
       <div className="loading">
@@ -428,7 +437,7 @@ export default function App() {
             ) : page === 'senders' ? (
               <Senders {...contentProps} />
             ) : page === 'settings' ? (
-              <SettingsView {...contentProps} />
+              <SettingsView {...contentProps} access={access} />
             ) : (
               <Empty
                 title="Page not found"
@@ -507,6 +516,32 @@ export default function App() {
   );
 }
 /** How many people replied and are still waiting for an answer. */
+/** What a person with follow-up access sees: the follow-ups and nothing else. */
+function Helper({ workspace }: { workspace: string }) {
+  return (
+    <ResultsProvider helper>
+      <div className="helper-shell">
+        <header className="topbar">
+          <span className="brand">
+            <BrandMark />
+            <span>
+              Campaign<small>BY GERSHON.AI</small>
+            </span>
+          </span>
+          <div className="row top-actions">
+            <span className="muted">{workspace}</span>
+            <Button onClick={() => supabase!.auth.signOut().then(() => location.reload())}>
+              <LogOut size={15} /> Sign out
+            </Button>
+          </div>
+        </header>
+        <main>
+          <FollowUps />
+        </main>
+      </div>
+    </ResultsProvider>
+  );
+}
 function FollowUpCount() {
   const count = useResults().people.filter((p) => followUpStatus(p) === 'todo').length;
   return count ? <span className="nav-count">{count}</span> : null;
@@ -1876,7 +1911,7 @@ function Senders({ data, change, notify }: Props) {
     </>
   );
 }
-function SettingsView({ data, change, notify }: Props) {
+function SettingsView({ data, change, notify, access }: Props & { access: Access | null }) {
   const [tab, setTab] = useState('General'),
     [title, setTitle] = useState(''),
     [body, setBody] = useState(''),
@@ -1890,7 +1925,14 @@ function SettingsView({ data, change, notify }: Props) {
         description="Your workspace, connected tools, and outreach preferences."
       />
       <div className="tabs">
-        {['General', 'Clients', 'Snippets', 'Blacklist', 'Integrations'].map((t) => (
+        {[
+          'General',
+          ...(!isLocal && access && access.role !== 'viewer' ? ['Team'] : []),
+          'Clients',
+          'Snippets',
+          'Blacklist',
+          'Integrations',
+        ].map((t) => (
           <button
             className={tab === t ? 'active' : ''}
             key={t}
@@ -1904,6 +1946,7 @@ function SettingsView({ data, change, notify }: Props) {
           </button>
         ))}
       </div>
+      {tab === 'Team' && <Team workspace={access!.workspace} notify={notify} />}
       {tab === 'General' && (
         <div className="settings-layout">
           <Panel title="Workspace preferences">
@@ -2209,7 +2252,7 @@ function SettingsView({ data, change, notify }: Props) {
 // Read once at load: the auth client clears the address after handling it.
 const returnedError = signInError(location.search, location.hash);
 function Guest() {
-  const [signIn, setSignIn] = useState(location.hash === '#signin' || !!returnedError);
+  const [signIn, setSignIn] = useState(location.hash === '#signin' || !!returnedError || invited());
   return signIn ? (
     <SignIn onBack={() => setSignIn(false)} />
   ) : (
@@ -2235,7 +2278,11 @@ function SignIn({ onBack }: { onBack: () => void }) {
         <BrandMark />
         <div className="eyebrow">GERSHON.AI</div>
         <h1>Welcome to Campaign</h1>
-        <p>Turn the right prospects into your next conversations.</p>
+        <p>
+          {invited()
+            ? 'You have been given access. Sign in with your own LinkedIn account to continue.'
+            : 'Turn the right prospects into your next conversations.'}
+        </p>
         {linkedIn && (
           <>
             <Button
@@ -2253,34 +2300,36 @@ function SignIn({ onBack }: { onBack: () => void }) {
             >
               Sign in with LinkedIn
             </Button>
-            <div className="signin-divider">or sign in with email</div>
+            {!invited() && <div className="signin-divider">or sign in with email</div>}
           </>
         )}
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            const { error } = await supabase!.auth.signInWithOtp({
-              email,
-              options: { emailRedirectTo: location.origin, shouldCreateUser: false },
-            });
-            setMessage(error ? error.message : 'Check your email for a sign-in link.');
-            setBusy(false);
-          }}
-        >
-          <Field label="Email address">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@gershonconsulting.com"
-            />
-          </Field>
-          <Button className="full-width" type="submit" disabled={busy}>
-            {busy ? 'Sending…' : 'Send sign-in link'}
-          </Button>
-        </form>
+        {!invited() && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              const { error } = await supabase!.auth.signInWithOtp({
+                email,
+                options: { emailRedirectTo: location.origin, shouldCreateUser: false },
+              });
+              setMessage(error ? error.message : 'Check your email for a sign-in link.');
+              setBusy(false);
+            }}
+          >
+            <Field label="Email address">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@gershonconsulting.com"
+              />
+            </Field>
+            <Button className="full-width" type="submit" disabled={busy}>
+              {busy ? 'Sending…' : 'Send sign-in link'}
+            </Button>
+          </form>
+        )}
         {message && (
           <div className="notice" role="status">
             {message}

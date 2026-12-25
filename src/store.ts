@@ -4,6 +4,7 @@ import { emptyWorkspace, migrateLocalDrafts } from './workspace';
 import type { EngineLive } from './live';
 import type { FollowUp, Level, People, Results } from './results';
 import { linkedInEnabled, noAccess } from './signin';
+import { inviteToken, type Access, type Line, type Teammate, type TeamRole } from './team';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
   env.VITE_SUPABASE_URL && env.VITE_SUPABASE_ANON_KEY
@@ -24,13 +25,6 @@ export async function loadData(): Promise<{ data: Data; revision: number }> {
       }
     } catch {}
     return { data: emptyWorkspace(), revision: 0 };
-  }
-  // First LinkedIn sign-in: open the workspace this LinkedIn email was given.
-  const { data: auth } = await supabase.auth.getSession();
-  if (auth.session?.user.identities?.some((i) => i.provider === 'linkedin_oidc')) {
-    const { data: allowed, error: claim } = await supabase.rpc('campaign_claim_access');
-    if (claim) throw claim;
-    if (!allowed) throw new Error(noAccess(auth.session.user.email));
   }
   const { data, error } = await supabase.rpc('campaign_snapshot');
   if (error) throw error;
@@ -124,9 +118,67 @@ export async function markFollowUps(items: FollowUp[], done: boolean) {
 /** Corrects one rating by hand; null goes back to the automatic one. */
 export const rateReply = (p: FollowUp, kind: 'fit' | 'interest', value: Level | null) =>
   read('campaign_reply_rate', { p_source: p.source, p_id: p.id, p_kind: kind, p_value: value });
-/** Whose workspace this is. */
-export async function workspaceName(): Promise<string> {
-  if (!supabase) return 'Local drafts';
-  const { data } = await supabase.rpc('campaign_me');
-  return data?.workspace || 'Workspace';
+
+// An invitation is remembered across the trip to LinkedIn's sign-in page.
+const INVITE = 'gershon-campaign-invite';
+if (typeof location !== 'undefined') {
+  const token = inviteToken(location.search);
+  if (token) {
+    sessionStorage.setItem(INVITE, token);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+}
+export const invited = () => !!supabase && !!sessionStorage.getItem(INVITE);
+
+/** Which workspace this person opens, and what they may do there. A first sign-in
+ * uses the personal invitation link or the LinkedIn email that was given access. */
+export async function openAccess(): Promise<Access> {
+  if (!supabase) return { workspace: 'Local drafts', role: 'owner' };
+  let me = await read<Access>('campaign_me');
+  if (!me) {
+    const { data: auth } = await supabase.auth.getSession();
+    const joined =
+      (await read<boolean>('campaign_team_join', {
+        p_token: sessionStorage.getItem(INVITE),
+      })) || (await read<boolean>('campaign_claim_access'));
+    if (joined) me = await read<Access>('campaign_me');
+    if (!me)
+      throw new Error(
+        invited()
+          ? 'This invitation was already used or has been withdrawn. Ask for a new one.'
+          : noAccess(auth.session?.user.email),
+      );
+  }
+  sessionStorage.removeItem(INVITE);
+  return me;
+}
+
+export const teamList = () => read<Teammate[]>('campaign_team_list');
+export const teamInvite = (name: string, linkedin: string, email: string, role: TeamRole) =>
+  read<string>('campaign_team_invite', {
+    p_name: name,
+    p_linkedin: linkedin,
+    p_email: email,
+    p_role: role,
+  });
+export const teamSetRole = (id: string, role: TeamRole) =>
+  read('campaign_team_role', { p_id: id, p_role: role });
+export const teamRemove = (id: string) => read('campaign_team_remove', { p_id: id });
+
+export class RetryLater extends Error {
+  constructor(public seconds: number) {
+    super('LinkedIn is busy. Try again in a minute.');
+  }
+}
+/** Reads one conversation from LinkedIn now. It is not kept anywhere. */
+export async function readConversation(p: FollowUp): Promise<Line[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.functions.invoke('campaign-conversation', {
+    body: { source: p.source, id: p.id },
+  });
+  if (!error) return data.messages;
+  const body =
+    error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+  if (body?.retry) throw new RetryLater(body.retry);
+  throw new Error(body?.error || 'The conversation could not be loaded. Try again in a minute.');
 }
