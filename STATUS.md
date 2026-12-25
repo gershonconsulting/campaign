@@ -18,7 +18,9 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
-## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well", PR #39)
+## Reports page (2026-12-25, Olivier: "We need the Report menu under Manage as well", PR #39) ✅ live 2026-12-25
+- ✅ Site published 2026-12-25, 12:24 PM New York, from 59c9f2d (PR #37, #38, #39 and #41) and checked live: December 14 to 20
+  shows 38 messages and 3 replies.
 - ✅ Manage > Reports (`src/Reports.tsx`): weekly and monthly, our own campaigns only (Olivier's choice on
   2026-12-25: no Botdog, no hidden campaigns), from the results the app already loads. No database change. The Reports section in Settings stays.
 - Weeks run Monday to Sunday and open on the last full week. The current month stops at yesterday and is compared
