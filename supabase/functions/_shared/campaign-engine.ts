@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import {
+  findChatId,
   getUser,
   listMessages,
   sendInChat,
@@ -125,17 +126,21 @@ export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
   }
   const send = await rpc('campaign_engine_dispatch_begin', claim);
   if (!send?.intent) return `refused:${send?.refused || 'unknown'}`;
-  // Never follow up on someone who already answered: look at the conversation
-  // first. Nothing has been sent yet, so any failure here releases the send.
-  if (send.chat_id && send.since) {
+  // Never write to someone who already answered: look at the conversation first.
+  // Before the first message that means anything written since our invitation; the
+  // messages are read only when a conversation exists. Nothing has been sent yet,
+  // so any failure here releases the send.
+  const since = send.chat_id ? send.since : send.type !== 'invite' && send.invited;
+  if (since) {
     try {
-      const page = await listMessages(send.account, send.chat_id);
-      const reply = firstReply(page.data as any[], send.since);
+      const chat = send.chat_id || (await findChatId(send.account, send.provider_id));
+      const page = chat ? await listMessages(send.account, chat) : { data: [] };
+      const reply = firstReply(page.data as any[], since);
       if (reply) {
         await rpc('campaign_engine_dispatch_release', { p_intent: send.intent });
         await rpc('campaign_engine_reply', {
           p_contact: send.contact_id,
-          p_chat: send.chat_id,
+          p_chat: chat,
           p_message: reply.id,
           p_at: reply.timestamp,
         });

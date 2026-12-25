@@ -1,4 +1,4 @@
-import { call, getUser, listMessages, UnipileError } from './unipile-v2.ts';
+import { findChatId, getUser, listMessages, UnipileError } from './unipile-v2.ts';
 
 export type Target = { account: string; chat: string | null; slug: string };
 export type Line = { mine: boolean; at: string; text: string; files: number };
@@ -28,13 +28,7 @@ export function lines(messages: ProviderMessage[]): Line[] {
 /** The existing one-to-one conversation with a person, or null. Read-only. */
 async function findChat(account: string, slug: string): Promise<string | null> {
   try {
-    const user = await getUser(account, slug);
-    // Answers a ChatLookup: one entry per inbox (verified live 2026-12-25).
-    const found = await call<{ data?: { chat_id?: string; has_history?: boolean }[] }>(
-      account,
-      `users/${encodeURIComponent(user.id)}/chat`,
-    );
-    return found.data?.find((c) => c.has_history)?.chat_id || null;
+    return await findChatId(account, (await getUser(account, slug)).id);
   } catch (e) {
     if (e instanceof UnipileError && e.status === 404) return null;
     throw e;

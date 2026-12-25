@@ -147,6 +147,9 @@ Last updated: 2026-12-25
   6 invitations no longer on LinkedIn and 2 people connected before Botdog's invitation.
   Their invitations count in Botdog's totals; their acceptances from now on count in Campaign too.
 - Ask Olivier before turning anything in Botdog 26 or 28 back on.
+- ✅ Reply check before message 1 too (migration 202612260012, campaign-worker, installed 2026-12-25 with
+  Olivier's OK): looks for a conversation, reads it only when one exists, and holds the message if the
+  person wrote since our invitation. If LinkedIn can't be checked, the message waits.
 - LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
   120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.

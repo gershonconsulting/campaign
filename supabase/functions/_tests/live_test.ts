@@ -65,11 +65,14 @@ async function run(
               ...(body.p_action === 'guarded-action'
                 ? { chat_id: 'chat_fake', contact_id: 'contact-1', since: '2026-12-20T10:00:00Z' }
                 : {}),
+              ...(body.p_action === 'first-guarded-action'
+                ? { contact_id: 'contact-1', since: null, invited: '2026-12-20T10:00:00Z' }
+                : {}),
             },
       );
     if (name === 'campaign_engine_reserve_provider') {
       assert(
-        actions.some((a) => a.id === 'guarded-action'),
+        actions.some((a) => String(a.id).endsWith('guarded-action')),
         'Queue actions must not reserve twice',
       );
       return Response.json(0);
@@ -267,4 +270,41 @@ Deno.test('a follow-up is released, not sent, when the conversation cannot be re
   );
   assert(r.result.actions[0].outcome === 'retry' && r.provided.length === 1);
   assert(names(r).includes('dispatch_release,retry'));
+});
+
+/** A new connection: `chat` says whether a conversation exists already. */
+const first =
+  (chat: boolean, inbound: boolean, sent: string[], read: string[]): Provider =>
+  (url, body) => {
+    if (url.pathname.endsWith('/users/ACoA_fake/chat'))
+      return Response.json({ data: chat ? [{ chat_id: 'chat_theirs', has_history: true }] : [] });
+    if (url.pathname.endsWith('/messages')) read.push(url.pathname);
+    return guarded(inbound, sent)(url, body);
+  };
+Deno.test('message 1 is held when the person wrote after accepting', async () => {
+  const sent: string[] = [];
+  const r = await run([live('first-guarded-action', 'message')], first(true, true, sent, []));
+  assert(r.result.actions[0].outcome === 'replied' && sent.length === 0);
+  assert(names(r).includes('dispatch_release,reply'), names(r));
+  const reply = r.rpcs.find((x) => x.name.endsWith('_reply'))!.args;
+  assert(reply.p_chat === 'chat_theirs' && reply.p_message === 'm-reply');
+});
+Deno.test('message 1 goes out without reading messages when there is no conversation', async () => {
+  const sent: string[] = [],
+    read: string[] = [];
+  const r = await run([live('first-guarded-action', 'message')], first(false, false, sent, read));
+  assert(r.result.actions[0].outcome === 'sent' && read.length === 0);
+  assert(sent.length === 1 && sent[0].endsWith('/chats/send'));
+});
+Deno.test('message 1 goes out when they only wrote before our invitation', async () => {
+  const sent: string[] = [];
+  const r = await run([live('first-guarded-action', 'message')], first(true, false, sent, []));
+  assert(r.result.actions[0].outcome === 'sent' && sent.length === 1);
+});
+Deno.test('message 1 waits, unsent, when the conversation cannot be looked up', async () => {
+  const r = await run([live('first-guarded-action', 'message')], () =>
+    Response.json({ message: 'We only allow 100 requests. Retry in 60 seconds.' }, { status: 429 }),
+  );
+  assert(r.result.actions[0].outcome === 'retry' && r.provided.length === 1);
+  assert(names(r).includes('dispatch_release,retry') && !names(r).includes('refused'));
 });

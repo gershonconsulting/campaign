@@ -267,6 +267,21 @@ export const listChats = (account: string, cursor?: string) =>
 export const listMessages = (account: string, chatId: string, limit = 20) =>
   call<{ data: unknown[] }>(account, `chats/${encodeURIComponent(chatId)}/messages?limit=${limit}`);
 
+/** The existing one-to-one conversation with a person, or null. Read-only; no message is read. */
+export async function findChatId(account: string, providerId: string): Promise<string | null> {
+  try {
+    // Answers a ChatLookup: one entry per inbox (verified live 2026-12-25).
+    const found = await call<{ data?: { chat_id?: string; has_history?: boolean }[] }>(
+      account,
+      `users/${encodeURIComponent(providerId)}/chat`,
+    );
+    return found.data?.find((c) => c.has_history)?.chat_id || null;
+  } catch (e) {
+    if (e instanceof UnipileError && e.status === 404) return null;
+    throw e;
+  }
+}
+
 /** Newest 1st-degree connections first. */
 export const listRelations = (account: string, limit = 100) =>
   call<{ data: { id: string; user?: { id: string }; created_at?: string }[] }>(

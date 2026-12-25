@@ -150,6 +150,7 @@ test('client workspaces on the engine', { timeout: 180_000 }, async (t) => {
     '202612240001_campaign_clients_live',
     '202612240003_campaign_activity',
     '202612260005_campaign_reply_check_pace',
+    '202612260012_campaign_first_message_check',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -246,6 +247,30 @@ test('client workspaces on the engine', { timeout: 180_000 }, async (t) => {
       /not been started/,
     );
   });
+
+  await t.test(
+    'a first message carries the invitation time; a reply keeps its thread',
+    async () => {
+      const def = await v(
+        `select pg_get_functiondef('public.campaign_engine_dispatch_begin(uuid,uuid,timestamptz)'::regprocedure) v`,
+      );
+      assert.match(def, /'since',ct\.last_message_at,'invited',ct\.invite_sent_at\)/);
+      const ct = await v(
+        `insert into campaign_engine.campaign_contacts(workspace_id,campaign_id,linkedin_public_id,state)
+       select workspace_id,id,'fake-early','connected' from campaign_engine.campaigns where workspace_id=$1 limit 1 returning id v`,
+        [one],
+      );
+      await q(`select public.campaign_engine_reply($1,'chat-early','m-early',null,now())`, [ct]);
+      const [row] = await q(
+        'select state,chat_id from campaign_engine.campaign_contacts where id=$1',
+        [ct],
+      );
+      assert.deepEqual(row, { state: 'replied', chat_id: 'chat-early' });
+      await q('delete from campaign_engine.inbox_messages where contact_id=$1', [ct]);
+      await q('delete from campaign_engine.campaign_events where contact_id=$1', [ct]);
+      await q('delete from campaign_engine.campaign_contacts where id=$1', [ct]);
+    },
+  );
 
   await t.test('a reply stops the sequence and only its workspace can read it', async () => {
     const [ct] = await q(
