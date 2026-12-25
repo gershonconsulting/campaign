@@ -13,16 +13,21 @@ import { UnipileError } from '../supabase/functions/_shared/unipile-v2.ts';
 
 const REASONS = Object.keys(REASON_LABEL);
 
-test('the last message in Botdog counts only when it is certainly theirs', () => {
+test('the last message in Botdog counts only when it is theirs', () => {
   const lead = {
     hasUnreadReply: true,
     lastMessage: 'Yes',
     repliedAt: '2026-12-20T10:00:00Z',
-    updatedAt: '2026-12-20T10:00:01Z',
+    events: [
+      { type: 'LINKEDIN_MESSAGE_SENT', createdAt: '2026-12-19T10:00:00Z' },
+      // The rest of the sequence is cancelled after a reply.
+      { type: 'LINKEDIN_MESSAGE_SKIPPED', createdAt: '2026-12-21T10:00:00Z' },
+    ],
   };
+  const sent = { type: 'LINKEDIN_MESSAGE_SENT', createdAt: '2026-12-21T10:00:00Z' };
   assert.equal(botdogReply(lead), 'Yes');
   assert.equal(botdogReply({ ...lead, hasUnreadReply: false }), null);
-  assert.equal(botdogReply({ ...lead, updatedAt: '2026-12-21T10:00:00Z' }), null);
+  assert.equal(botdogReply({ ...lead, events: [...lead.events, sent] }), null);
   assert.equal(botdogReply({ ...lead, repliedAt: null }), null);
   assert.equal(botdogReply({ ...lead, lastMessage: null }), null);
   assert.equal(botdogReply({}), null);
@@ -251,7 +256,7 @@ test('ratings in the database', { timeout: 180_000 }, async (t) => {
       await q(`update campaign_engine.reply_ratings set checked_at=now()-interval '2 days',
       rated_at=now()-interval '9 days' where reply_id in ('lead1','lead2')`);
       const at = '2026-12-20T10:00:00.000Z';
-      const lead = { hasUnreadReply: true, repliedAt: at, updatedAt: at };
+      const lead = { hasUnreadReply: true, repliedAt: at };
       const asked: string[] = [];
       const fromBotdog = async (path: string) => {
         asked.push(path);

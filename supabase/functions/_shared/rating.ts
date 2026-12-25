@@ -59,11 +59,14 @@ export function rateConversation(messages: Line[]): Rating {
 type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 type Next = Target & { workspace: string; source: 'campaign' | 'botdog'; id: string };
 
-/** The last message in Botdog, when it is certainly theirs: unread, and the record has not
- * changed since the reply arrived. Botdog does not say who wrote it. */
+/** The last message in Botdog, when it is theirs: still unread, and nothing sent since the
+ * reply. Botdog does not say who wrote it. */
 export function botdogReply(lead: any): string | null {
-  const since = Date.parse(lead?.updatedAt) - Date.parse(lead?.repliedAt);
-  return lead?.hasUnreadReply === true && Math.abs(since) < 60000 ? lead.lastMessage || null : null;
+  const replied = Date.parse(lead?.repliedAt);
+  const answered = (lead?.events || []).some(
+    (e: any) => /_SENT$/.test(e.type) && Date.parse(e.createdAt) > replied,
+  );
+  return lead?.hasUnreadReply === true && replied && !answered ? lead.lastMessage || null : null;
 }
 
 type Options = {
