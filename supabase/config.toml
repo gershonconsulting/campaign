@@ -35,3 +35,7 @@ verify_jwt = false
 [functions.campaign-history]
 verify_jwt = false
 # Dedicated scheduler secret; reads results of earlier campaigns from Botdog, sends nothing.
+
+[functions.campaign-conversation]
+verify_jwt = false
+# Function validates JWT with auth.getUser and follow-up access; reads one conversation, sends nothing.
