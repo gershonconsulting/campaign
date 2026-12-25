@@ -57,6 +57,17 @@ Deno.serve(async (req) => {
     if (error instanceof UnipileError && error.status === 429) {
       // The provider's own reason and wait; never our request or any message.
       console.warn('Conversation refused', error.code, error.retryAfterSeconds, error.detail);
+      const wait = error.retryAfterSeconds || 0;
+      // Longer than a few minutes is the provider's limit of 100 reads a day: no point in waiting.
+      if (wait > 300)
+        return json(
+          {
+            error: `Today's limit for reading LinkedIn conversations is used up. Try again in about ${
+              wait > 5400 ? `${Math.ceil(wait / 3600)} hours` : `${Math.ceil(wait / 60)} minutes`
+            }.`,
+          },
+          429,
+        );
       return json(
         { error: 'LinkedIn is busy.', retry: Math.min(error.retryAfterSeconds || 20, 60) },
         429,
