@@ -12,6 +12,9 @@ Last updated: 2026-12-24
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
+## App icon (2026-12-24, picture supplied by Olivier)
+- ✅ Red megaphone replaces the paper plane: browser tab, home screen, and `src/BrandMark.tsx` in the app.
+
 ## Results and follow-ups (2026-12-24) ✅ built and tested, ❌ see install line
 - ✅ Dashboard, clickable campaigns with statistics, Follow-ups list (`src/Results.tsx`).
 - ✅ Olivier's rule: conversations are NOT collected. A reply is stored as who and when; a database
