@@ -13,12 +13,12 @@ test('Radar is on until someone answers No', () => {
   assert.equal(usesRadar(d), true);
 });
 
-test('Settings shows General, LinkedIn account, Team and Reports only, and names no internal provider', async () => {
+test('Settings shows LinkedIn account first, then General, Team and Reports only, and names no internal provider', async () => {
   const app = await readFile('src/App.tsx', 'utf8');
   const view = app.slice(app.indexOf('function SettingsView('), app.indexOf('function Guest()'));
   assert.deepEqual(
     [...view.matchAll(/\['([a-z]+)', '[^']+'\]/g)].map((m) => m[1]),
-    ['general', 'linkedin', 'team', 'reports'],
+    ['linkedin', 'general', 'team', 'reports'],
   );
   assert.doesNotMatch(view, /Supabase|Unipile|Snippet|Blacklist|Integrations|Clients/i);
 });
@@ -35,4 +35,11 @@ test('the former LinkedIn accounts address still opens, inside Settings', async 
   assert.match(connect, /#senders`/); // where LinkedIn's sign-in returns
   assert.match(app, /page === 'senders'\s*\? 'linkedin'/);
   assert.doesNotMatch(app, /\['senders', /); // not in the menu
+});
+
+test('there is no Contacts page; prospects stay inside their campaign', async () => {
+  const app = await readFile('src/App.tsx', 'utf8');
+  assert.doesNotMatch(app, /\['contacts', 'Contacts'/);
+  assert.match(app, /\['campaigns', 'contacts'\]\.includes\(page\)/); // old address opens Campaigns
+  assert.match(app, /<Contacts[^>]*campaignId=/);
 });

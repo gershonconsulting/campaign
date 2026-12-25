@@ -53,8 +53,10 @@ Last updated: 2026-12-25
   and Blacklist are gone from the screen; their data and the blacklist check before sending stay.
 - ✅ Radar is a Yes/No choice (`settings.radar`, missing = Yes): it shows or hides Radar as a prospect
   source. It never touches running campaigns or the Radar feed.
-- ✅ LinkedIn account is a section of Settings (`#settings/linkedin`), no longer a menu item (Olivier, 2026-12-25).
+- ✅ LinkedIn account is the first section of Settings (`#settings/linkedin`); Radar is marked optional, no longer a menu item (Olivier, 2026-12-25).
   `#senders` still opens it: LinkedIn's sign-in returns there.
+- ✅ No Contacts page (Olivier, 2026-12-25): prospects, import and export are inside each campaign.
+  `#contacts` opens Campaigns. Only the list and export across all campaigns are gone.
 - ✅ Reports: daily report Yes/No; `campaign-daily-report` obeys it (✅ redeployed; off in Settings today).
 - ✅ `campaign_save` repaired 2026-12-25 with Olivier's OK (migration 202612260001_campaign_save_fix): before it,
   nothing edited in the app was ever saved, including "Stop all sending".
@@ -106,7 +108,6 @@ Last updated: 2026-12-25
   sends 23–37 invitations a day from Olivier's own account.
 - ✅ Daily limits saved in the app apply at once; one card per LinkedIn account.
 - ✅ Edge Functions campaign-api, linkedin-connect, campaign-lists online; reply check every minute.
-- ❌ Contacts shows only prospects added in the app.
 - ❌ Olivier Dirdarian, Anne Smadja-Wagner, Stéphane Masson: no workspace, login or email yet.
 
 ## Radar campaigns out of Botdog (2026-12-24, Olivier: "1" and "all campaigns resumed today")

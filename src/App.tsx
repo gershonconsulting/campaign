@@ -63,8 +63,7 @@ import {
 } from './store';
 import { signInError } from './signin';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
-import { LiveSenders, useEngineLive } from './LiveEngine';
-import { connectStep } from './live';
+import { ConnectLinkedIn, LiveSenders, useLinkedInConnect } from './LiveEngine';
 import {
   CampaignResults,
   CampaignResultsList,
@@ -101,7 +100,6 @@ const full = (p?: Person) =>
 const navItems = [
   ['overview', 'Dashboard', LayoutDashboard],
   ['campaigns', 'Campaigns', Megaphone],
-  ['contacts', 'Contacts', Users],
   ['inbox', 'Follow-ups', Inbox],
   ['knowledge', 'Knowledge', BookOpen],
   ['settings', 'Settings', Settings],
@@ -112,7 +110,7 @@ const settingsTab = (page: string) =>
   page === 'senders'
     ? 'linkedin'
     : page === 'settings'
-      ? 'general'
+      ? 'linkedin'
       : page.startsWith('settings/')
         ? page.slice(9)
         : '';
@@ -347,12 +345,14 @@ export default function App() {
           )}
           <div className="nav-label">WORKSPACE</div>
           <nav>
-            {navItems.slice(0, 4).map(([key, label, Icon]) => (
+            {navItems.slice(0, 3).map(([key, label, Icon]) => (
               <a
                 href={`#${key}`}
                 key={key}
                 className={
-                  page.split('/')[0].replace('results', 'campaigns') === key ? 'active' : ''
+                  page.split('/')[0].replace(/^(results|contacts)$/, 'campaigns') === key
+                    ? 'active'
+                    : ''
                 }
                 onClick={() => setMobile(false)}
               >
@@ -364,7 +364,7 @@ export default function App() {
           </nav>
           <div className="nav-label">MANAGE</div>
           <nav>
-            {navItems.slice(4).map(([key, label, Icon]) => (
+            {navItems.slice(3).map(([key, label, Icon]) => (
               <a
                 href={`#${key}`}
                 key={key}
@@ -458,7 +458,7 @@ export default function App() {
           )}
           {data.settings.killSwitch && (
             <div className="error-banner">
-              Sending from Campaign is stopped. Resume it in Settings when ready.
+              Sending from Campaign is stopped. Resume it in Settings, under General, when ready.
             </div>
           )}
           <main>
@@ -489,7 +489,7 @@ export default function App() {
               </Dashboard>
             ) : page.startsWith('results/') ? (
               <CampaignResults key={page} id={page.slice(8)} />
-            ) : page === 'campaigns' ? (
+            ) : ['campaigns', 'contacts'].includes(page) ? (
               <Campaigns
                 {...contentProps}
                 onCreate={() => setCreate(true)}
@@ -497,8 +497,6 @@ export default function App() {
                 onDuplicate={duplicate}
                 onImport={setImportId}
               />
-            ) : page === 'contacts' ? (
-              <Contacts {...contentProps} />
             ) : page === 'inbox' ? (
               <FollowUps />
             ) : page === 'knowledge' ? (
@@ -1070,8 +1068,8 @@ function Campaigns({
     </>
   );
 }
-function exportContacts(data: Data, campaignId?: string) {
-  const en = data.enrollments.filter((e) => !campaignId || e.campaignId === campaignId);
+function exportContacts(data: Data, campaignId: string) {
+  const en = data.enrollments.filter((e) => e.campaignId === campaignId);
   exportCsv(
     'campaign-prospects.csv',
     en.map((e) => {
@@ -1634,18 +1632,13 @@ function CampaignSettings({
     </form>
   );
 }
-function Contacts({ data, change, notify, navigate, campaignId }: Props & { campaignId?: string }) {
+/** The prospects of one campaign. There is no page of all contacts (Olivier, 2026-12-25). */
+function Contacts({ data, change, notify, campaignId }: Props & { campaignId: string }) {
   const [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
-    [campaign, setCampaign] = useState(''),
     [selected, setSelected] = useState<string[]>([]);
   const list = data.enrollments
-    .filter(
-      (e) =>
-        (!campaignId || e.campaignId === campaignId) &&
-        (!campaign || e.campaignId === campaign) &&
-        (!status || e.state === status),
-    )
+    .filter((e) => e.campaignId === campaignId && (!status || e.state === status))
     .filter((e) => {
       const p = data.people.find((p) => p.id === e.personId);
       return p && `${full(p)} ${p.company} ${p.title}`.toLowerCase().includes(search.toLowerCase());
@@ -1676,17 +1669,6 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
   };
   return (
     <>
-      {!campaignId && (
-        <Heading
-          title="Contacts"
-          description="Every prospect, their progress, and the next step in the conversation."
-        >
-          <Button onClick={() => exportContacts(data)}>
-            <Download size={16} />
-            Export CSV
-          </Button>
-        </Heading>
-      )}
       <Panel className="table-panel">
         <div className="table-toolbar">
           <SearchBox
@@ -1695,19 +1677,8 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
             placeholder="Search name, company, or title…"
           />
           <div className="row">
-            {!campaignId && (
-              <Select
-                label="Filter campaign"
-                value={campaign}
-                onChange={setCampaign}
-                options={[
-                  { value: '', label: 'All campaigns' },
-                  ...data.campaigns.map((c) => ({ value: c.id, label: c.name })),
-                ]}
-              />
-            )}
             <Select
-              label="Filter contact status"
+              label="Filter prospect status"
               value={status}
               onChange={setStatus}
               options={[
@@ -1752,7 +1723,7 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
               <tr>
                 <th>
                   <input
-                    aria-label="Select all visible contacts"
+                    aria-label="Select all visible prospects"
                     type="checkbox"
                     checked={!!list.length && list.every((e) => selected.includes(e.id))}
                     onChange={(e) => setSelected(e.target.checked ? list.map((e) => e.id) : [])}
@@ -1760,7 +1731,6 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
                 </th>
                 <th>Prospect</th>
                 <th>Company</th>
-                <th>Campaign</th>
                 <th>Status</th>
                 <th>Next step</th>
                 <th>Grade</th>
@@ -1799,14 +1769,6 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
                     </td>
                     <td>{p.company || '—'}</td>
                     <td>
-                      <button
-                        className="text-btn table-link"
-                        onClick={() => navigate(`campaigns/${c?.id}`)}
-                      >
-                        {c?.name}
-                      </button>
-                    </td>
-                    <td>
                       <Badge>{e.state}</Badge>
                       {e.skipReason && <small>{e.skipReason}</small>}
                     </td>
@@ -1840,46 +1802,12 @@ function Contacts({ data, change, notify, navigate, campaignId }: Props & { camp
 }
 function Senders({ data, change, notify }: Props) {
   const [editing, setEditing] = useState<Sender | null>(null),
-    [busy, setBusy] = useState(false),
-    { live, error, reload } = useEngineLive();
-  // Unknown while loading: show nothing rather than a step that may not be needed.
-  const step =
-    live === undefined
-      ? 'connected'
-      : live
-        ? connectStep(live.senders)
-        : data.senders.some((s) => s.providerId)
-          ? 'connected'
-          : 'connect';
-  async function connect() {
-    setBusy(true);
-    try {
-      const result = await providerAction('connect-sender', {});
-      if (result.url) location.assign(result.url);
-      else if (result.connected) {
-        notify('Your LinkedIn account is already connected.');
-        reload();
-      }
-    } catch (e) {
-      notify((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+    { live, error, step, busy, connect } = useLinkedInConnect(data, notify);
   return (
     <>
       <div className="row spread section-intro">
         <p className="muted">Your LinkedIn account, its working hours, and its daily limits.</p>
-        {step !== 'connected' && (
-          <Button primary onClick={connect} disabled={busy}>
-            {step === 'reconnect' ? <RefreshCw size={16} /> : <Plus size={16} />}
-            {busy
-              ? 'Connecting…'
-              : step === 'reconnect'
-                ? 'Reconnect LinkedIn account'
-                : 'Connect LinkedIn account'}
-          </Button>
-        )}
+        <ConnectLinkedIn step={step} busy={busy} connect={connect} />
       </div>
       <LiveSenders
         live={live}
@@ -2052,13 +1980,14 @@ function SettingsView({
   access,
   section,
 }: Props & { access: Access | null; section: string }) {
+  // LinkedIn first: nothing is sent without it. Radar, under General, is optional.
   const tabs = [
-    ['general', 'General'],
     ['linkedin', 'LinkedIn account'],
+    ['general', 'General'],
     ...(!isLocal && access && access.role !== 'viewer' ? [['team', 'Team']] : []),
     ['reports', 'Reports'],
   ];
-  const tab = tabs.some(([key]) => key === section) ? section : 'general';
+  const tab = tabs.some(([key]) => key === section) ? section : 'linkedin';
   const set = (v: Partial<Data['settings']>) =>
     change((d) => ({ ...d, settings: { ...d.settings, ...v } }));
   return (
@@ -2069,7 +1998,7 @@ function SettingsView({
           <button
             className={tab === key ? 'active' : ''}
             key={key}
-            onClick={() => navigate(key === 'general' ? 'settings' : `settings/${key}`)}
+            onClick={() => navigate(`settings/${key}`)}
           >
             {label}
           </button>
@@ -2094,7 +2023,7 @@ function SettingsView({
               />
             </Field>
             <YesNo
-              label="Radar"
+              label="Radar (optional)"
               hint="Offer Radar as a source of prospects. Campaigns already running are not affected."
               value={usesRadar(data)}
               onChange={(radar) => set({ radar })}
