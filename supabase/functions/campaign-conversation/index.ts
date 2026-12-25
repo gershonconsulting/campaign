@@ -54,11 +54,14 @@ Deno.serve(async (req) => {
     });
     return json({ messages });
   } catch (error) {
-    if (error instanceof UnipileError && error.status === 429)
+    if (error instanceof UnipileError && error.status === 429) {
+      // The provider's own reason and wait; never our request or any message.
+      console.warn('Conversation refused', error.code, error.retryAfterSeconds, error.detail);
       return json(
         { error: 'LinkedIn is busy.', retry: Math.min(error.retryAfterSeconds || 20, 60) },
         429,
       );
+    }
     console.error(
       'Conversation request failed',
       error instanceof UnipileError
