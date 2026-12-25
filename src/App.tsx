@@ -33,6 +33,7 @@ import {
   Menu,
   StopCircle,
   BookOpen,
+  BarChart3,
 } from 'lucide-react';
 import {
   type Data,
@@ -72,6 +73,7 @@ import {
   ResultsProvider,
   useResults,
 } from './Results';
+import Reports from './Reports';
 import { followUpStatus } from './results';
 import { campaignNumber, keepNumber, nextNumber, withNumber } from './numbering';
 import Sequence from './Sequence';
@@ -102,6 +104,7 @@ const navItems = [
   ['campaigns', 'Campaigns', Megaphone],
   ['inbox', 'Follow-ups', Inbox],
   ['knowledge', 'Knowledge', BookOpen],
+  ['reports', 'Reports', BarChart3],
   ['settings', 'Settings', Settings],
 ] as const;
 /** Settings sections by address. #senders is the former LinkedIn accounts page: LinkedIn's
@@ -480,7 +483,9 @@ export default function App() {
                   setData(fresh.data);
                 }}
               />
-            ) : ['overview', 'reports'].includes(page) ? (
+            ) : page === 'reports' ? (
+              <Reports />
+            ) : page === 'overview' ? (
               <Dashboard navigate={navigate}>
                 <Button onClick={() => setCreate(true)} primary>
                   <Plus size={17} />

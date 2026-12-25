@@ -181,6 +181,39 @@ export function buckets(daily: Daily[], from: string, to: string, campaign = '')
   return [...out.values()];
 }
 
+export type Report = 'week' | 'month';
+export type Period = { from: string; to: string; prevFrom: string; prevTo: string; open: boolean };
+/** The day in New York, which is how the daily numbers are counted. */
+export const newYorkDay = (at: string | Date) =>
+  new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+/** A week (Monday to Sunday) or a month, `back` periods before the current one, and the period to
+ * compare it with. The current period stops at yesterday and is compared with the same days of the
+ * one before. Null when it has no full day yet. */
+export function reportPeriod(kind: Report, back: number, now = new Date()): Period | null {
+  const today = newYorkDay(now);
+  const add = (s: string, days: number) => {
+    const d = new Date(`${s}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const start = (b: number) => {
+    const d = new Date(`${today}T12:00:00Z`);
+    if (kind === 'week') return add(today, -((d.getUTCDay() + 6) % 7) - 7 * b);
+    d.setUTCMonth(d.getUTCMonth() - b, 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const from = start(back),
+    prevFrom = start(back + 1),
+    prevEnd = add(from, -1);
+  if (back > 0)
+    return { from, to: add(start(back - 1), -1), prevFrom, prevTo: prevEnd, open: false };
+  const to = add(today, -1);
+  if (to < from) return null;
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+  const same = add(prevFrom, days);
+  return { from, to, prevFrom, prevTo: same < prevEnd ? same : prevEnd, open: true };
+}
+
 /** One plain sentence: how this campaign compares with all campaigns together. */
 export function verdict(c: ResultCampaign, all: ResultCampaign[]): string {
   if (!c.invites && !c.messages) return 'Nothing has been sent in this campaign yet.';

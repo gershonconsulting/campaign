@@ -141,7 +141,7 @@ const day = (v: string | null) =>
   v
     ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : '–';
-const n = (v: number) => v.toLocaleString('en-US');
+export const n = (v: number) => v.toLocaleString('en-US');
 const PERIODS = [
   { value: '7', label: 'Last 7 days' },
   { value: '30', label: 'Last 30 days' },
@@ -149,7 +149,7 @@ const PERIODS = [
   { value: '365', label: 'Last 12 months' },
 ];
 
-function Gate({ children }: { children: (data: Results) => ReactNode }) {
+export function Gate({ children }: { children: (data: Results) => ReactNode }) {
   const { data, error } = useResults();
   if (data) return <>{children(data)}</>;
   if (error)
@@ -166,7 +166,7 @@ function Gate({ children }: { children: (data: Results) => ReactNode }) {
     />
   );
 }
-function Heading({
+export function Heading({
   title,
   description,
   children,
@@ -380,7 +380,13 @@ function Rating({ p, kind }: { p: FollowUp; kind: 'fit' | 'interest' }) {
   );
 }
 
-function PeopleLinks({ list, showCampaign = true }: { list: FollowUp[]; showCampaign?: boolean }) {
+export function PeopleLinks({
+  list,
+  showCampaign = true,
+}: {
+  list: FollowUp[];
+  showCampaign?: boolean;
+}) {
   const { setDone, helper } = useResults();
   const [reading, setReading] = useState<FollowUp | null>(null);
   return (
