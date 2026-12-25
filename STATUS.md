@@ -12,6 +12,15 @@ Last updated: 2026-12-25
 - ✅ Refusal fix: reason stored on the intent; two refusals in a row pause the sender.
 - ✅ First live sends 2026-12-17: AgentDisco 01 (messages to 1st-degree contacts).
 
+## Team access for follow-ups (2026-12-25, Olivier: "give access just like in radar"; chose read only)
+- ✅ Migration 202612250010 installed and `campaign-conversation` online 2026-12-25.
+- Settings > Team: name, LinkedIn profile, optional email, level, personal one-use link (`/?invite=`).
+- Follow-ups level: a `campaign_team` row, never a `campaign_members` row, so every other function
+  refuses it. New follow-up functions must check `campaign_engine.followup_workspace()`. Full = admin.
+- `campaign-conversation` reads one conversation live (only people on the follow-up list), sends
+  nothing, stores no text; `history_replies.chat_id` keeps the thread id only.
+- Provider calls share the 8-a-minute limiter with sending. One person belongs to one workspace.
+
 ## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
 - ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
   competitors, writing style. "Correct" / "Needs changes" per section; editing the text cancels the verdict.

@@ -13,10 +13,10 @@ test('Radar is on until someone answers No', () => {
   assert.equal(usesRadar(d), true);
 });
 
-test('Settings shows General and Reports only, and names no internal provider', async () => {
+test('Settings shows General, Team and Reports only, and names no internal provider', async () => {
   const app = await readFile('src/App.tsx', 'utf8');
   const view = app.slice(app.indexOf('function SettingsView('), app.indexOf('function Guest()'));
-  assert.match(view, /\['General', 'Reports'\]/);
+  assert.match(view, /\[\s*'General',\s*\.\.\.\([^)]*\['Team'\] : \[\]\),\s*'Reports',?\s*\]/);
   assert.doesNotMatch(view, /Supabase|Unipile|Snippet|Blacklist|Integrations|Clients/i);
 });
 
