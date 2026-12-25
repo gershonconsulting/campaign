@@ -1,6 +1,7 @@
 import { ASK, keywordVerdict } from './pulse/decline-rules.js';
 import { isSocialPleasantry } from './pulse/social-rules.js';
 import { readConversation, type Line, type Target } from './conversation.ts';
+import { BotdogError, botdogGet } from './history.ts';
 import { UnipileError } from './unipile-v2.ts';
 
 export type Level = 'High' | 'Medium' | 'Low';
@@ -58,33 +59,83 @@ export function rateConversation(messages: Line[]): Rating {
 type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 type Next = Target & { workspace: string; source: 'campaign' | 'botdog'; id: string };
 
+/** The last message in Botdog, when it is certainly theirs: unread, and the record has not
+ * changed since the reply arrived. Botdog does not say who wrote it. */
+export function botdogReply(lead: any): string | null {
+  const since = Date.parse(lead?.updatedAt) - Date.parse(lead?.repliedAt);
+  return lead?.hasUnreadReply === true && Math.abs(since) < 60000 ? lead.lastMessage || null : null;
+}
+
+type Options = {
+  /** false: only people Botdog can answer for; LinkedIn is not asked. */
+  linkedin?: boolean;
+  /** People from Botdog cost LinkedIn nothing, so a run takes several. */
+  most?: number;
+  read?: typeof readConversation;
+  get?: typeof botdogGet;
+};
 /**
- * Rates the next person who replied. The words are read from LinkedIn, rated and
- * forgotten: only the level and the reason are passed to the database.
+ * Rates people who replied, at most one of them by asking LinkedIn. The words are read,
+ * rated and forgotten: only the level and the reason are passed to the database.
  */
-export async function rateNext(rpc: Rpc, read = readConversation) {
-  const next: Next | null = await rpc('campaign_rating_next');
-  if (!next) return { rated: 0 };
-  const who = { p_workspace: next.workspace, p_source: next.source, p_id: next.id };
-  try {
-    // The thread id is kept before the messages are read: after a refusal, the
-    // next try does not spend two more calls of the daily limit to find it.
-    const { messages } = await read(next, async (chat) => {
-      if (next.source === 'botdog')
-        await rpc('campaign_conversation_found', {
-          p_workspace: next.workspace,
-          p_id: next.id,
-          p_chat: chat,
-        });
-    });
-    const { interest, reason } = rateConversation(messages);
-    await rpc('campaign_rating_save', { ...who, p_interest: interest, p_reason: reason });
-    return { rated: 1 };
-  } catch (error) {
-    if (!(error instanceof UnipileError)) throw error;
-    // A full window: next run, same person. Anything else: tomorrow, so nobody blocks the list.
-    if (error.status === 429) await rpc('campaign_rating_release', who);
-    console.error('Campaign rating provider error', error.status, error.code, error.detail || '');
-    return { rated: 0 };
+export async function rateNext(
+  rpc: Rpc,
+  { linkedin = true, most = 10, read = readConversation, get = botdogGet }: Options = {},
+) {
+  const seen = new Set<string>();
+  let rated = 0,
+    keys: Map<string, string> | undefined;
+  while (seen.size < most) {
+    const next: Next | null = await rpc('campaign_rating_next');
+    if (!next) break;
+    const who = { p_workspace: next.workspace, p_source: next.source, p_id: next.id };
+    const again = seen.has(next.id);
+    seen.add(next.id);
+    let text: string | null = null;
+    if (next.source === 'botdog' && !again) {
+      keys ||= new Map(
+        (await rpc('campaign_history_sources')).map((s: any) => [s.workspace, s.key]),
+      );
+      const key = keys.get(next.workspace);
+      try {
+        if (key) text = botdogReply(await get(`leads/${encodeURIComponent(next.id)}`, key));
+      } catch (error) {
+        // Botdog is only the shorter way.
+        console.error('Campaign rating Botdog error', error instanceof BotdogError && error.status);
+      }
+    }
+    if (text !== null) {
+      const { interest, reason } = interestOf(text);
+      await rpc('campaign_rating_save', { ...who, p_interest: interest, p_reason: reason });
+      rated++;
+      continue;
+    }
+    if (!linkedin || again) {
+      await rpc('campaign_rating_release', who);
+      if (again) break;
+      continue;
+    }
+    try {
+      // The thread id is kept before the messages are read: after a refusal, the
+      // next try does not spend two more calls of the daily limit to find it.
+      const { messages } = await read(next, async (chat) => {
+        if (next.source === 'botdog')
+          await rpc('campaign_conversation_found', {
+            p_workspace: next.workspace,
+            p_id: next.id,
+            p_chat: chat,
+          });
+      });
+      const { interest, reason } = rateConversation(messages);
+      await rpc('campaign_rating_save', { ...who, p_interest: interest, p_reason: reason });
+      rated++;
+    } catch (error) {
+      if (!(error instanceof UnipileError)) throw error;
+      // A full window: a later run. Anything else: tomorrow, so nobody blocks the list.
+      if (error.status === 429) await rpc('campaign_rating_release', who);
+      console.error('Campaign rating provider error', error.status, error.code, error.detail || '');
+    }
+    break;
   }
+  return { rated };
 }
