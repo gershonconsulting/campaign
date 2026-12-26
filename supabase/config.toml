@@ -1,0 +1,49 @@
+project_id = "gershon-campaign"
+
+[functions.campaign-api]
+verify_jwt = false
+# Function validates JWT with auth.getUser; needed for current Supabase signing keys.
+
+[functions.linkedin-connect]
+verify_jwt = false
+# Authenticated through a one-use, ten-minute connect request plus provider lookup.
+
+[functions.linkedin-status]
+verify_jwt = true
+# Read-only Unipile v2 sender health check; returns no prospect data.
+
+[functions.campaign-planner]
+verify_jwt = false
+# Dedicated scheduler secret verified by the handler; no browser access.
+
+[functions.campaign-worker]
+verify_jwt = false
+# Dedicated scheduler secret verified by the handler; live only with CAMPAIGN_SENDING_ENABLED=true.
+
+[functions.campaign-lists]
+verify_jwt = false
+# Validates user JWT and operator membership itself.
+
+[functions.campaign-list-sync]
+verify_jwt = false
+# Dedicated scheduler secret; read-only source fetches, no provider sends.
+
+[functions.campaign-reconcile]
+verify_jwt = false
+# Dedicated scheduler secret; reads LinkedIn for replies and acceptances, sends nothing.
+
+[functions.campaign-history]
+verify_jwt = false
+# Dedicated scheduler secret; reads results of earlier campaigns from Botdog, sends nothing.
+
+[functions.campaign-conversation]
+verify_jwt = false
+# Function validates JWT with auth.getUser and follow-up access; reads one conversation, sends nothing.
+
+[functions.campaign-rating]
+verify_jwt = false
+# Dedicated scheduler secret; reads one conversation, stores High/Medium/Low and never the words.
+
+[functions.campaign-writer]
+verify_jwt = false
+# Validates user JWT and operator membership itself; proposes texts, sends nothing.
