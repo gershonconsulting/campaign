@@ -22,7 +22,16 @@ export type Knowledge = {
   drafted: string[];
 };
 /** Who one campaign targets, and optional narrowing of the offer. */
-export type Brief = { icpId: string; offer: string; ask: string };
+export type Brief = {
+  icpId: string;
+  offer: string;
+  ask: string;
+  /** The people described when the campaign was created. The user approved this text
+   * with the campaign, so it needs no ideal customer on the Knowledge page. */
+  audience?: string;
+  /** The Sales Navigator search approved with it. */
+  search?: string;
+};
 
 export type SectionKind = 'valueProp' | 'icp' | 'competitive' | 'style';
 export type Section = {
@@ -175,25 +184,37 @@ const sectionProblem = (k: Knowledge, s: Section | undefined, what: string) => {
   if (status === 'changes') return `Correct ${what} on the Knowledge page first.`;
   return status === 'ok' ? '' : `Confirm ${what} on the Knowledge page first.`;
 };
+const offerProblem = (d: Data, clientId: string) => {
+  const k = knowledgeOf(d, clientId);
+  return sectionProblem(k, sectionsOf(k)[0], 'the value proposition');
+};
 /** Why no campaign can start for this client yet; empty when one can. */
 export function knowledgeProblem(d: Data, clientId: string): string {
   const k = knowledgeOf(d, clientId);
   const sections = sectionsOf(k);
-  const offer = sectionProblem(k, sections[0], 'the value proposition');
+  const offer = offerProblem(d, clientId);
   if (offer) return offer;
   const icps = sections.filter((s) => s.kind === 'icp');
   if (icps.some((s) => statusOf(k, s) === 'ok')) return '';
   return sectionProblem(k, icps.find((s) => s.text) || icps[0], 'an ideal customer');
 }
 export const briefOf = (c: Campaign): Brief => ({ icpId: '', offer: '', ask: '', ...c.brief });
+/** The people described for this campaign, unless an ideal customer was chosen instead. */
+export const audienceOf = (c: Campaign) => {
+  const b = briefOf(c);
+  return b.icpId ? '' : (b.audience || '').trim();
+};
 /** The customer this campaign speaks to. With a single one there is nothing to choose. */
 export function targetOf(d: Data, c: Campaign): Icp | undefined {
+  const audience = audienceOf(c);
+  if (audience) return { id: '', name: 'The people you described', description: audience };
   const { icps } = knowledgeOf(d, c.clientId);
   const chosen = briefOf(c).icpId;
   return chosen ? icps.find((i) => i.id === chosen) : icps.length === 1 ? icps[0] : undefined;
 }
 /** Why this campaign cannot start yet; empty when it can. */
 export function campaignProblem(d: Data, c: Campaign): string {
+  if (audienceOf(c)) return offerProblem(d, c.clientId);
   const problem = knowledgeProblem(d, c.clientId);
   if (problem) return problem;
   const target = targetOf(d, c);

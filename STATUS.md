@@ -1,5 +1,17 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-25
+Last updated: 2026-12-26
+
+## Campaigns from a description (2026-12-26, asked by Olivier) ✅ built and tested, ❌ not live
+- Create campaign opens `#campaigns/new`: the user describes the campaign; `campaign-writer` (`plan-campaign`) drafts
+  the audience, a Sales Navigator search and the messages. The user corrects and approves; that creates a draft and
+  connects the search as its prospect list. Starting stays a separate step. Templates are still one click away.
+- The writer returns names only. `src/plan.ts` turns them into LinkedIn's ids (`src/salesNavigatorIds.ts`) and the
+  address; what has no id is shown as "not in the search", never guessed. Cities and states are not covered.
+- The approved description is the campaign's target (`brief.audience`): no ideal customer is needed. The value
+  proposition must still be confirmed before starting, in the app and on the server.
+- Search results carry no company name, so these messages use `{{firstName | there}}` only.
+- ❌ To install: campaign-writer and campaign-api (same commit), then the site.
+- ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
 
 ## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
 - `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and

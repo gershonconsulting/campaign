@@ -8,6 +8,7 @@ import {
   type SectionStatus,
   type Verdict,
   applyDraft,
+  audienceOf,
   briefOf,
   campaignProblem,
   icpOutline,
@@ -331,7 +332,7 @@ export function CampaignBrief({
           <h3>Who is this campaign for, and what does it offer?</h3>
           <p>{problem || 'The value proposition and this target are confirmed.'}</p>
         </div>
-        {clientProblem || (problem && target) ? (
+        {problem && (clientProblem || target) ? (
           <a className="btn primary" href="#knowledge">
             Open Knowledge
             <ChevronRight size={16} />
@@ -343,7 +344,34 @@ export function CampaignBrief({
           </Button>
         )}
       </div>
-      <Panel title="Target">
+      {brief.audience !== undefined && (
+        <Panel
+          className="described-people"
+          title="The people you described"
+          action={
+            brief.search && (
+              <a className="btn" href={brief.search} target="_blank" rel="noopener noreferrer">
+                Open the search in Sales Navigator
+              </a>
+            )
+          }
+        >
+          <Text
+            label="Who this campaign is for"
+            hint={
+              audienceOf(campaign)
+                ? 'Changing this text does not change the search.'
+                : 'Not used now: an ideal customer is chosen below.'
+            }
+            value={brief.audience}
+            onSave={(audience) => save({ audience })}
+          />
+          {brief.icpId && !campaign.startedAt && (
+            <Button onClick={() => save({ icpId: '' })}>Use this description instead</Button>
+          )}
+        </Panel>
+      )}
+      <Panel title={brief.audience ? 'Or one of your ideal customers' : 'Target'}>
         {targets.length ? (
           <div className="target-grid" role="radiogroup" aria-label="Target">
             {targets.map((s) => {
