@@ -6,8 +6,10 @@ import {
   WriterError,
   askKnowledge,
   askMessages,
+  askPlan,
   readKnowledge,
   readMessages,
+  readPlan,
 } from '../_shared/writer.ts';
 
 // Proposes texts only. It never edits a campaign, adds a prospect or sends anything.
@@ -72,7 +74,7 @@ Deno.serve(async (req) => {
     if (!apiKey) return json({ error: 'Writing from your material is not switched on yet.' }, 503);
 
     const { action, payload } = await req.json();
-    if (!['draft-knowledge', 'write-messages'].includes(action))
+    if (!['draft-knowledge', 'write-messages', 'plan-campaign'].includes(action))
       return json({ error: 'Unknown action' }, 400);
     const { data: workspace, error: wError } = await db
       .from('campaign_workspaces')
@@ -97,7 +99,9 @@ Deno.serve(async (req) => {
     const ask =
       action === 'write-messages'
         ? askMessages(data, campaignId, materials)
-        : askKnowledge(data, String(clientId || ''), materials);
+        : action === 'plan-campaign'
+          ? askPlan(data, String(clientId || ''), String(payload?.description || ''), materials)
+          : askKnowledge(data, String(clientId || ''), materials);
 
     const { count, error: cError } = await db
       .from('campaign_audit')
@@ -117,7 +121,9 @@ Deno.serve(async (req) => {
     return json(
       action === 'write-messages'
         ? { suggestions: readMessages(data, campaignId, materials, answer) }
-        : { draft: readKnowledge(answer) },
+        : action === 'plan-campaign'
+          ? { plan: readPlan(answer) }
+          : { draft: readKnowledge(answer) },
     );
   } catch (error) {
     if (error instanceof WriterError) return json({ error: error.message }, 400);

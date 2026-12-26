@@ -3619,3 +3619,80 @@ select.rating {
     display: none;
   }
 }
+
+/* Create a campaign from a description */
+.describe {
+  max-width: 860px;
+  margin: 0 auto;
+}
+.describe .panel {
+  margin-bottom: 20px;
+}
+.describe textarea,
+.describe input {
+  width: 100%;
+}
+.describe textarea {
+  resize: vertical;
+}
+.describe-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.describe-foot p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.search-filters {
+  margin: 0 0 16px;
+}
+.search-filters > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.search-filters dt {
+  flex: 0 0 120px;
+  padding-top: 4px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.search-filters dd {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.filter-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+}
+.filter-value.excluded {
+  color: #b3261e;
+}
+.filter-value button {
+  display: inline-flex;
+  padding: 3px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.describe .notice p {
+  margin: 0;
+}
+.described-people {
+  margin-bottom: 20px;
+}
