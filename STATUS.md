@@ -50,7 +50,7 @@ Last updated: 2026-12-25
 - Unipile allows 100 requests a day per account for EACH kind of request (seen live 2026-12-25: "Retry
   in 22 hours"). The reply check used them up. It now runs every 30 minutes and reads only conversations
   that moved, plus one quiet one per run at most weekly (202612260005). New jobs must stay well under 100.
-- ❌ Reading a real conversation on the live site: refused until 2026-12-26 about 9:57 AM New York.
+- ✅ Read on the live site 2026-12-26: one campaign person and one Botdog person, sides and times right.
 
 ## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
 - ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
