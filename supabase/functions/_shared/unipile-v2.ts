@@ -199,8 +199,8 @@ export interface LinkedInUser {
 }
 
 /** People the sender and this person both know, or null when the answer does not say.
- * Unipile's v2 migration guide names it `shared_relations_count` (v1: `shared_connections_count`)
- * for people search; where a profile carries it is not documented, so every place is read. */
+ * A profile carries `shared_relations_count` at its top level (verified live 2026-12-27). That is
+ * not documented, so the other place and the v1 name are read too. */
 export function sharedConnections(user: LinkedInUser): number | null {
   for (const place of [user.specifics, user] as (Record<string, unknown> | undefined)[])
     for (const name of ['shared_relations_count', 'shared_connections_count']) {

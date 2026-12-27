@@ -1,12 +1,12 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-27
 
-## People in common (2026-12-27, Olivier: "we need to know how many people they have in common") ❌ not installed yet
+## People in common (2026-12-27, Olivier: "we need to know how many people they have in common") ❌ see install line
 - The number comes with the profile already read before each invitation: no extra LinkedIn request.
 - Kept in `campaign_contacts.shared_connections`; null = LinkedIn did not say, never shown as 0.
 - Shown per person, per campaign, in Reports and in the exports, always with how many invitations are known.
-- Install: migration 202612270010, then `campaign-worker`, then the site. ❌ Then check the first real profile read:
-  Unipile documents `shared_relations_count` for people search, not for profiles. All null = use another source.
+- Install: migration 202612270010, then `campaign-worker`, then the site. ✅ Checked
+  2026-12-27 on one real profile: `shared_relations_count` is at the top level of the answer (undocumented for profiles).
 - Invitations sent, or people already read, before the install have no number. Do not reopen profiles for it.
 
 ## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
