@@ -103,6 +103,7 @@ test('signals in the database', { timeout: 180_000 }, async (t) => {
     '202612260007_campaign_hidden',
     '202612260011_campaign_wait_until',
     '202612270020_campaign_signals',
+    '202612270021_campaign_signals_fast',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
