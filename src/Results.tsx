@@ -42,6 +42,7 @@ import {
   FOLLOW_UP_DAYS,
   followUpStatus,
   hasLevel,
+  inCommon,
   LEVELS,
   profileUrl,
   rate,
@@ -58,6 +59,7 @@ import {
   type People,
   type ResultCampaign,
   type Results,
+  type SharedDay,
 } from './results';
 import { exportCsv } from './export';
 import Conversation from './Conversation';
@@ -300,11 +302,13 @@ function Steps({ rows }: { rows: [string, number, string][] }) {
 
 function CampaignRows({
   list,
+  shared,
   navigate,
   onDuplicate,
   compact = false,
 }: {
   list: ResultCampaign[];
+  shared?: SharedDay[];
   navigate: (p: string) => void;
   onDuplicate?: (c: ResultCampaign) => void;
   compact?: boolean;
@@ -318,6 +322,9 @@ function CampaignRows({
             <th>Status</th>
             {!compact && <th className="num">Contacts</th>}
             <th className="num">Invitations</th>
+            <th className="num" title="Average number of people in common, per invitation">
+              In common
+            </th>
             <th className="num">Accepted</th>
             <th className="num">Messages</th>
             <th className="num">Replies</th>
@@ -353,6 +360,7 @@ function CampaignRows({
               </td>
               {!compact && <td className="num">{n(c.contacts)}</td>}
               <td className="num">{n(c.invites)}</td>
+              <td className="num">{inCommon(shared, '', '9999', c.id).average}</td>
               <td className="num">
                 {n(c.accepted)}
                 <small>{rate(c.accepted, c.invites)}</small>
@@ -574,7 +582,7 @@ export function Dashboard({
                     </a>
                   </span>
                 </div>
-                <CampaignRows list={recent} navigate={navigate} compact />
+                <CampaignRows list={recent} shared={data.shared} navigate={navigate} compact />
               </Panel>
             </>
           );
@@ -583,6 +591,13 @@ export function Dashboard({
     </>
   );
 }
+
+/** The same three columns in every export. */
+export const commonColumns = (t: ReturnType<typeof inCommon>) => ({
+  people_in_common_average: t.known ? t.average : '',
+  invitations_with_someone_in_common: t.known ? t.withAny : '',
+  invitations_measured: t.known,
+});
 
 const TABS = ['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'];
 export function CampaignResultsList({
@@ -627,6 +642,7 @@ export function CampaignResultsList({
                         started: c.started_at?.slice(0, 10),
                         contacts: c.contacts,
                         invitations: c.invites,
+                        ...commonColumns(inCommon(data.shared, '', '9999', c.id)),
                         accepted: c.accepted,
                         acceptance_rate: rate(c.accepted, c.invites),
                         messages: c.messages,
@@ -642,7 +658,12 @@ export function CampaignResultsList({
                 </Button>
               </div>
               {list.length ? (
-                <CampaignRows list={list} navigate={navigate} onDuplicate={onDuplicate} />
+                <CampaignRows
+                  list={list}
+                  shared={data.shared}
+                  navigate={navigate}
+                  onDuplicate={onDuplicate}
+                />
               ) : (
                 <Empty title="No campaigns here" description="Try another tab or search." />
               )}
@@ -790,7 +811,8 @@ export function CampaignResults({
           replied = people.filter((p) => p.campaign_id === id),
           visible = replied.filter((p) => show === 'all' || followUpStatus(p) === show),
           count = (s: string) => replied.filter((p) => followUpStatus(p) === s).length,
-          todo = count('todo');
+          todo = count('todo'),
+          common = inCommon(data.shared, '', '9999', id);
         return (
           <>
             <a className="text-btn back-link" href="#campaigns">
@@ -837,6 +859,13 @@ export function CampaignResults({
               />
               <Tile label="People to follow up" value={n(todo)} sub={`${replied.length} replied`} />
             </div>
+            {c.invites > 0 && (
+              <p className="verdict">
+                {common.known
+                  ? `People in common: ${common.average} per invitation on average, and ${common.withAny} of invitations went to someone who shares at least one. Known for ${n(common.known)} of ${n(c.invites)} invitations.`
+                  : 'People in common: not recorded for the invitations of this campaign.'}
+              </p>
+            )}
             <Messages id={id} />
             <br />
             <div className="dashboard-grid">
@@ -951,6 +980,7 @@ function Everyone({ id }: { id: string }) {
                 <th>Person</th>
                 <th>Stage</th>
                 <th>Invited</th>
+                <th className="num">In common</th>
                 <th>Connected</th>
                 <th>Last message</th>
                 <th>Messages</th>
@@ -972,6 +1002,7 @@ function Everyone({ id }: { id: string }) {
                       {p.last_error && <small>{p.last_error}</small>}
                     </td>
                     <td>{day(p.invite_sent_at)}</td>
+                    <td className="num">{p.shared_connections ?? '–'}</td>
                     <td>{day(p.connected_at)}</td>
                     <td>{day(p.last_message_at)}</td>
                     <td>
@@ -1000,7 +1031,7 @@ function Everyone({ id }: { id: string }) {
                   </tr>
                   {open === p.id && (
                     <tr>
-                      <td colSpan={7}>
+                      <td colSpan={8}>
                         <PersonMessages id={p.id} />
                       </td>
                     </tr>
@@ -1009,7 +1040,7 @@ function Everyone({ id }: { id: string }) {
               ))}
               {data && !data.rows.length && (
                 <tr>
-                  <td colSpan={7}>Nobody matches.</td>
+                  <td colSpan={8}>Nobody matches.</td>
                 </tr>
               )}
             </tbody>

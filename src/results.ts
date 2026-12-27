@@ -24,13 +24,27 @@ export type ResultCampaign = {
   hidden?: boolean;
 };
 export type Daily = { c: string; d: string; i: number; a: number; m: number; r: number };
-export type Results = { generated_at: string; campaigns: ResultCampaign[]; daily: Daily[] };
+/** People in common, per campaign and day of the invitation: invitations with a number (k), the
+ * sum (s), and how many share at least one person (w). */
+export type SharedDay = { c: string; d: string; k: number; s: number; w: number };
+export type Results = {
+  generated_at: string;
+  campaigns: ResultCampaign[];
+  daily: Daily[];
+  /** Missing until the database reports it. */
+  shared?: SharedDay[];
+};
 /** What the dashboard and the campaign list show: hidden campaigns and their numbers are left out.
  * Follow-ups are a separate list and keep everyone who replied. */
 export function visible(r: Results): Results {
   const campaigns = r.campaigns.filter((c) => !(c.hidden ?? c.source === 'botdog'));
   const ids = new Set(campaigns.map((c) => c.id));
-  return { ...r, campaigns, daily: r.daily.filter((d) => ids.has(d.c)) };
+  return {
+    ...r,
+    campaigns,
+    daily: r.daily.filter((d) => ids.has(d.c)),
+    ...(r.shared && { shared: r.shared.filter((d) => ids.has(d.c)) }),
+  };
 }
 export type FollowUp = {
   id: string;
@@ -87,6 +101,8 @@ export type PersonRow = {
   connected_at: string | null;
   last_message_at: string | null;
   last_error: string | null;
+  /** People in common with the sender; null when LinkedIn did not say. */
+  shared_connections?: number | null;
 };
 export type People = {
   total: number;
@@ -140,6 +156,20 @@ export function sum(daily: Daily[], from = '', to = '9999', campaign = ''): Tota
     if (x.d >= from && x.d <= to && (!campaign || x.c === campaign))
       ((t.i += x.i), (t.a += x.a), (t.m += x.m), (t.r += x.r));
   return t;
+}
+
+/** People in common between two dates (inclusive), optionally for one campaign. Only invitations
+ * whose number is known count, so an unknown one never lowers the average. */
+export function inCommon(shared: SharedDay[] = [], from = '', to = '9999', campaign = '') {
+  const t = { k: 0, s: 0, w: 0 };
+  for (const x of shared)
+    if (x.d >= from && x.d <= to && (!campaign || x.c === campaign))
+      ((t.k += x.k), (t.s += x.s), (t.w += x.w));
+  return {
+    known: t.k,
+    average: t.k ? (t.s / t.k).toFixed(1) : '–',
+    withAny: rate(t.w, t.k),
+  };
 }
 
 export type Bucket = Totals & { key: string; label: string };

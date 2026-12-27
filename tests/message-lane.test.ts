@@ -29,7 +29,7 @@ test('Message-only campaigns next to invitations', { timeout: 180_000 }, async (
     '202612240003_campaign_activity',
     '202612250001_campaign_results',
     '202612250002_campaign_radar_feed',
-    '202612270010_campaign_message_lane',
+    '202612270030_campaign_message_lane',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
