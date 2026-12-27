@@ -1,6 +1,13 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-27
 
+## Campaigns to existing connections (2026-12-27, Olivier: "Let's use my 30000 network", "5 new campaigns to existing connections ICP using signals")
+- Drafts 79 to 83 on the engine, two messages each, no invitation: new role, viewed his profile, follow Gershon Consulting,
+  former colleagues, active on LinkedIn. People come from Sales Navigator people search (1st degree, owner/partner/CXO,
+  11 to 200 employees, person and company outside the US and France), 100 people per request.
+- ❌ Migration 202612270010 (not installed): message-only and invitation campaigns get separate shares of the daily
+  profile lookups (`lookup_lane`). Without it, waiting invitations hold back every lookup. Install it before starting 79 to 83.
+
 ## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
 - `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and
   the list; nothing is deleted. Follow-ups, ratings and numbering still use everything. Migration 202612260007.
