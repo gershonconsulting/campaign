@@ -6,6 +6,7 @@ import {
   buckets,
   conversationLink,
   followUpStatus,
+  inCommon,
   rate,
   sum,
   verdict,
@@ -133,6 +134,21 @@ test('periods, bars and rates', () => {
   assert.equal(rate(0, 0), '–');
 });
 
+test('people in common: only known invitations count, per period and campaign', () => {
+  const shared = [
+    { c: 'x', d: '2026-12-01', k: 2, s: 30, w: 2 },
+    { c: 'x', d: '2026-12-08', k: 2, s: 1, w: 1 },
+    { c: 'y', d: '2026-12-08', k: 1, s: 0, w: 0 },
+  ];
+  assert.deepEqual(inCommon(shared), { known: 5, average: '6.2', withAny: '60%' });
+  assert.deepEqual(inCommon(shared, '2026-12-02', '2026-12-31', 'x'), {
+    known: 2,
+    average: '0.5',
+    withAny: '50%',
+  });
+  assert.deepEqual(inCommon(undefined), { known: 0, average: '–', withAny: '–' });
+});
+
 test('the sentence compares with the average and warns about small numbers', () => {
   const c = (o: Partial<ResultCampaign>) =>
     ({ invites: 0, accepted: 0, messages: 0, replies: 0, ...o }) as ResultCampaign;
@@ -170,6 +186,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612250030_campaign_botdog_chats',
     '202612260007_campaign_hidden',
     '202612260020_campaign_messages',
+    '202612270010_campaign_people_in_common',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -353,6 +370,94 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     assert.deepEqual([p.total, p.rows[0].thread, p.steps.length], [1, 'CLASSIC_2-abc', 1]);
   });
 
+  await t.test('the profile read before an invitation saves the people in common', async () => {
+    const now = '2026-12-28T15:00:00Z'; // Monday, 10:00 New York.
+    await q(`update campaign_engine.campaigns set status='running' where id=$1`, [c]);
+    const read = async (slug: string, result: object) => {
+      const contact = await v(
+        `insert into campaign_engine.campaign_contacts(workspace_id,campaign_id,linkedin_public_id) values($1,$2,$3) returning id v`,
+        [one.w, c, slug],
+      );
+      const token = randomUUID();
+      const a = await v(
+        `insert into campaign_engine.campaign_actions(workspace_id,campaign_id,contact_id,sender_account_id,type,scheduled_for,status,claimed_at,claim_token,idempotency_key)
+         values($1,$2,$3,$4,'lookup',$5,'claimed',$5,$6,$7) returning id v`,
+        [one.w, c, contact, s, now, token, randomUUID()],
+      );
+      assert.equal(
+        await v('select public.campaign_engine_complete($1,$2,$3,$4) v', [
+          a,
+          token,
+          now,
+          JSON.stringify({
+            provider_id: `ACoA_${slug}`,
+            network_distance: 'SECOND_DEGREE',
+            ...result,
+          }),
+        ]),
+        true,
+      );
+      return (
+        await q(
+          'select state,shared_connections n from campaign_engine.campaign_contacts where id=$1',
+          [contact],
+        )
+      )[0];
+    };
+    assert.deepEqual(await read('read-1', { shared_connections: 12 }), {
+      state: 'looked_up',
+      n: 12,
+    });
+    assert.deepEqual(await read('read-2', { shared_connections: 0 }), { state: 'looked_up', n: 0 });
+    // The number is a bonus: without it, or with the worker installed before, the invitation goes on.
+    assert.deepEqual(await read('read-3', { shared_connections: null }), {
+      state: 'looked_up',
+      n: null,
+    });
+    assert.deepEqual(await read('read-4', {}), { state: 'looked_up', n: null });
+    await q(`update campaign_engine.campaigns set status='draft' where id=$1`, [c]);
+    await q(`delete from campaign_engine.campaign_actions where type='lookup'`);
+    await q('delete from campaign_engine.provider_owners');
+    await q(`delete from campaign_engine.campaign_contacts where linkedin_public_id like 'read-%'`);
+  });
+
+  await t.test(
+    'people in common are kept per person and added up per invitation sent',
+    async () => {
+      const other = await v(
+        `select id v from campaign_engine.campaign_contacts where linkedin_public_id='fake-2'`,
+      );
+      const invite = async (contact: string, shared: number | null, status: string) => {
+        await q('update campaign_engine.campaign_contacts set shared_connections=$1 where id=$2', [
+          shared,
+          contact,
+        ]);
+        const a = await v(
+          `insert into campaign_engine.campaign_actions(workspace_id,campaign_id,contact_id,sender_account_id,type,step_id,scheduled_for,status,idempotency_key)
+         values($1,$2,$3,$4,'invite',(select id from campaign_engine.campaign_steps where campaign_id=$2 limit 1),now(),'done',$5) returning id v`,
+          [one.w, c, contact, s, randomUUID()],
+        );
+        await q(
+          `insert into campaign_engine.dispatch_intents(workspace_id,action_id,contact_id,sender_account_id,type,provider_id,body_sha256,counter_date,status,created_at,resolved_at)
+         values($1,$2,$3,$4,'invite','ACoA_fake',repeat('0',64),'2026-12-26',$5,'2026-12-27T03:00:00Z','2026-12-27T03:00:00Z')`,
+          [one.w, a, contact, s, status],
+        );
+      };
+      await invite(ct, 12, 'sent');
+      await invite(other, null, 'sent');
+      const day = { c, d: '2026-12-26', k: 1, s: 12, w: 1 };
+      assert.deepEqual((await rpc('campaign_results')).shared, [day], 'unknown is left out');
+      await q('update campaign_engine.campaign_contacts set shared_connections=0 where id=$1', [
+        other,
+      ]);
+      assert.deepEqual((await rpc('campaign_results')).shared, [{ ...day, k: 2 }], 'zero counts');
+      const p = await rpc('campaign_people', { p_campaign: c, p_search: 'fake1' });
+      assert.equal(p.rows[0].shared_connections, 12);
+      await q('delete from campaign_engine.dispatch_intents');
+      await q(`delete from campaign_engine.campaign_actions where type='invite'`);
+    },
+  );
+
   await t.test('the messages of both kinds of campaign can be read, and per person', async () => {
     assert.deepEqual((await rpc('campaign_messages', { p_campaign: old })).steps, [
       { type: 'message', hours: 0, text: 'Hi {{firstName | there}}' },
@@ -410,6 +515,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
   await t.test('another workspace sees and changes nothing', async () => {
     await as(two.u);
     assert.deepEqual((await rpc('campaign_results')).campaigns, []);
+    assert.deepEqual((await rpc('campaign_results')).shared, []);
     assert.deepEqual(await rpc('campaign_followups'), []);
     assert.equal(
       await rpc('campaign_followup_done', { p_source: 'botdog', p_ids: ['lead1'], p_done: true }),
