@@ -77,8 +77,8 @@ export const signalGroups: { title: string; signals: Signal[] }[] = [
       },
       {
         id: 'past_colleague',
-        name: 'Worked with you before',
-        hint: 'Was at the same company at the same time.',
+        name: 'Past colleague',
+        hint: 'LinkedIn sees a shared workplace or program.',
         source: 'salesnav',
       },
     ],
