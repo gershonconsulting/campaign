@@ -1,3 +1,4 @@
+import type { PersonaLead } from './personas';
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
@@ -231,6 +232,9 @@ export const writerAction = (action: string, payload: unknown) =>
 /** The member's own Radar: connected or not, and how many prospects are ready. */
 export type RadarStatus = { connected: boolean; prospects: number; top: number };
 export const radarStatus = () => read<RadarStatus>('campaign_radar_status');
+/** The people Sales Navigator recommends to the member, as Radar last read them: no names. */
+export type PersonaLeads = { connected: boolean; at: string | null; leads: PersonaLead[] };
+export const personaLeads = () => read<PersonaLeads>('campaign_persona_leads');
 export async function memberName(): Promise<string> {
   if (!supabase) return 'You';
   const { data } = await supabase.auth.getSession();
