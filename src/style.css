@@ -3519,12 +3519,14 @@ select.rating {
   color: inherit;
   font-weight: 650;
 }
-.personas ul {
+.personas ul,
+.signals ul {
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
-.personas li {
+.personas li,
+.signals li {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -3533,11 +3535,14 @@ select.rating {
   border-top: 1px solid var(--border);
 }
 .personas li span,
-.personas li small {
+.personas li small,
+.signals li div span,
+.signals li small {
   display: block;
   margin-top: 2px;
 }
-.personas li small {
+.personas li small,
+.signals li small {
   color: var(--muted);
 }
 .onboarding-foot {
@@ -3640,4 +3645,46 @@ select.rating {
   .followup .btn {
     display: none;
   }
+}
+.signals {
+  padding: 20px 24px;
+}
+.signals .panel-head {
+  padding: 0;
+}
+.signals li > .row {
+  flex-shrink: 0;
+}
+.signals li span {
+  font-size: 14px;
+}
+.signals form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.signals form input {
+  flex: 1;
+  min-width: 0;
+}
+.signal-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  align-items: start;
+  margin: 16px 0;
+}
+.signal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.signal-chips button {
+  display: inline-flex;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
 }
