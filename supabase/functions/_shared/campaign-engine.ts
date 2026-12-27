@@ -5,6 +5,7 @@ import {
   listMessages,
   sendInChat,
   sendInvitation,
+  sharedConnections,
   startChat,
   UnipileError,
 } from './unipile-v2.ts';
@@ -114,6 +115,7 @@ export async function dispatchLive(rpc: Rpc, action: Claimed): Promise<string> {
         p_result: {
           provider_id: user.id,
           network_distance: user.specifics?.network_distance || 'UNKNOWN',
+          shared_connections: sharedConnections(user),
         },
       });
       return 'done';

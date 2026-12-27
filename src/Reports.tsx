@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
-import { Gate, Heading, n, PeopleLinks, useResults } from './Results';
+import { commonColumns, Gate, Heading, n, PeopleLinks, useResults } from './Results';
 import {
   buckets,
+  inCommon,
   newYorkDay,
   rate,
   reportPeriod,
@@ -124,6 +125,7 @@ function Body({
   const { from, to, prevFrom, prevTo, open } = period;
   const total = sum(data.daily, from, to),
     before = sum(data.daily, prevFrom, prevTo),
+    common = inCommon(data.shared, from, to),
     days = buckets(data.daily, from, to);
   const rows = data.campaigns
     .map((c) => ({ c, t: sum(data.daily, from, to, c.id) }))
@@ -163,6 +165,7 @@ function Body({
                   from,
                   to,
                   invitations: t.i,
+                  ...commonColumns(inCommon(data.shared, from, to, c.id)),
                   accepted: t.a,
                   messages: t.m,
                   replies: t.r,
@@ -192,6 +195,13 @@ function Body({
           );
         })}
       </div>
+      {total.i > 0 && (
+        <p className="verdict">
+          {common.known
+            ? `People in common: ${common.average} per invitation on average, and ${common.withAny} of invitations went to someone who shares at least one. Known for ${n(common.known)} of ${n(total.i)} invitations.`
+            : 'People in common: not recorded for the invitations of this period.'}
+        </p>
+      )}
       <Panel className="table-panel" title="">
         <div className="table-toolbar">
           <strong>By campaign</strong>
@@ -203,6 +213,7 @@ function Body({
                 <tr>
                   <th>Campaign</th>
                   <th className="num">Invitations</th>
+                  <th className="num">In common</th>
                   <th className="num">Accepted</th>
                   {kind === 'month' && <th className="num">Accepted since it began</th>}
                   <th className="num">Messages</th>
@@ -221,6 +232,7 @@ function Body({
                       </a>
                     </td>
                     <td className="num">{n(t.i)}</td>
+                    <td className="num">{inCommon(data.shared, from, to, c.id).average}</td>
                     <td className="num">{n(t.a)}</td>
                     {kind === 'month' && <td className="num">{rate(c.accepted, c.invites)}</td>}
                     <td className="num">{n(t.m)}</td>
@@ -232,6 +244,7 @@ function Body({
                 <tr>
                   <th>Total</th>
                   <th className="num">{n(total.i)}</th>
+                  <th className="num">{common.average}</th>
                   <th className="num">{n(total.a)}</th>
                   {kind === 'month' && <th />}
                   <th className="num">{n(total.m)}</th>
@@ -254,7 +267,8 @@ function Body({
       <p className="muted report-note">
         Days are New York days, and weeks run from Monday to Sunday. Acceptances and replies count
         on the day they arrive, even when the invitation or message went out earlier. Campaigns sent
-        with Botdog are not included.
+        with Botdog are not included. “In common” is the average number of people the sender and the
+        invited person both know, read when the invitation was prepared.
       </p>
     </>
   );

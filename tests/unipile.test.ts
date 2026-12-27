@@ -4,6 +4,7 @@ import {
   createAuthLink,
   getAccount,
   getUser,
+  sharedConnections,
   sendInvitation,
   startChat,
   sendInChat,
@@ -85,6 +86,15 @@ test('v2 provider contract with a fake server', async (t) => {
       assert.deepEqual(await getUser(account, 'élise'), response);
       assert.equal(last().url.pathname, `/v2/${account}/users/%C3%A9lise`);
       assert.equal(last().url.searchParams.get('variant'), 'linkedin_classic');
+    });
+    await t.test('people in common are read wherever they are, and unknown is never zero', () => {
+      const read = (more: object) => sharedConnections({ id: 'ACoA_fake', ...more } as any);
+      assert.equal(read({ specifics: { shared_relations_count: 12 } }), 12);
+      assert.equal(read({ shared_relations_count: 0 }), 0);
+      assert.equal(read({ specifics: {}, shared_connections_count: 3 }), 3);
+      for (const bad of [undefined, null, '7', -1, 1.5, 1e9])
+        assert.equal(read({ specifics: { shared_relations_count: bad } }), null);
+      assert.equal(read({}), null);
     });
     await t.test('invites enforce 300 characters and preserve line breaks', async () => {
       assert.throws(() => sendInvitation(account, 'ACoA_fake', 'x'.repeat(301)), /300/);

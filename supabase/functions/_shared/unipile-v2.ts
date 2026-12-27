@@ -190,7 +190,25 @@ export interface LinkedInUser {
   last_name?: string;
   headline?: string;
   public_identifier?: string;
-  specifics?: { network_distance?: NetworkDistance; can_send_inmail?: boolean };
+  specifics?: {
+    network_distance?: NetworkDistance;
+    can_send_inmail?: boolean;
+    shared_relations_count?: number;
+  };
+  shared_relations_count?: number;
+}
+
+/** People the sender and this person both know, or null when the answer does not say.
+ * Unipile's v2 migration guide names it `shared_relations_count` (v1: `shared_connections_count`)
+ * for people search; where a profile carries it is not documented, so every place is read. */
+export function sharedConnections(user: LinkedInUser): number | null {
+  for (const place of [user.specifics, user] as (Record<string, unknown> | undefined)[])
+    for (const name of ['shared_relations_count', 'shared_connections_count']) {
+      const value = place?.[name];
+      if (Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 30000)
+        return value as number;
+    }
+  return null;
 }
 
 /** Public id from a LinkedIn profile URL, e.g. https://www.linkedin.com/in/jane-doe/ → jane-doe */
