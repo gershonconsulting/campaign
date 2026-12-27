@@ -1,4 +1,5 @@
 import type { PersonaLead } from './personas';
+import type { Choices, SignalLeads, SignalsInfo } from './signals';
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
@@ -235,6 +236,25 @@ export const radarStatus = () => read<RadarStatus>('campaign_radar_status');
 /** The people Sales Navigator recommends to the member, as Radar last read them: no names. */
 export type PersonaLeads = { connected: boolean; at: string | null; leads: PersonaLead[] };
 export const personaLeads = () => read<PersonaLeads>('campaign_persona_leads');
+/** The signals this workspace chose, and what was found. Local drafts keep the choice only. */
+const signalKey = 'gershon-campaign-signals-v1';
+export async function signalsInfo(): Promise<SignalsInfo> {
+  const info = await read<SignalsInfo>('campaign_signals');
+  const choices = () => JSON.parse(localStorage.getItem(signalKey) || '{}') as Choices;
+  return info || { choices: choices(), lists: 0, counts: {}, checks: {} };
+}
+export async function saveSignals(choices: Choices) {
+  if (supabase) await read('campaign_signals_save', { p_choices: choices });
+  else localStorage.setItem(signalKey, JSON.stringify(choices));
+}
+export const signalLeads = (signal: string, search: string, offset: number) =>
+  read<SignalLeads>('campaign_signal_leads', {
+    p_signal: signal,
+    p_search: search,
+    p_offset: offset,
+  });
+export const markSignal = (contact: string, signal: string, on: boolean) =>
+  read('campaign_signal_mark', { p_contact: contact, p_signal: signal, p_on: on });
 export async function memberName(): Promise<string> {
   if (!supabase) return 'You';
   const { data } = await supabase.auth.getSession();

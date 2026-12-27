@@ -84,6 +84,19 @@ Last updated: 2026-12-27
 - "Add" creates an ideal customer to complete and confirm; nothing existing is replaced.
 - Needs Radar: without it the panel offers to connect it. Reading the leads through Unipile is not built.
 
+## Signals (2026-12-27, Olivier: "This is for me. Implement it. But we need a signal menu for our other users") ❌ not installed yet
+- Manage > Signals (`src/Signals.tsx`, catalogue in `src/signals.ts`): each workspace chooses its signals, good or strong,
+  and may add its own. Nothing is assumed for a new user. Separate from Fit and Interest.
+- Read from Sales Navigator by `campaign-signals`, on the user's own lead lists (Radar's two lists, or a list added to a
+  campaign): new job, promoted, viewed you, follows you, past colleague, active. Shared connection comes from Radar.
+- Marked by hand: reacted to posts, company growth, funding, new leader, and the three US signals.
+- Effect: within the same Radar grade, the strongest signals are looked up and invited first (`signal_weight` in `plan_m2`).
+- One page per run, 20 runs a day; each signal again after 7 days. Radar's `limits_pause_until` stops it.
+- The Sales Navigator filters answered live on 2026-12-27 (thread for existing connections). ❌ Not yet run live: the
+  lead-list filter and "promoted". Check the first run.
+- To install: migration 202612270020, function `campaign-signals`, `supabase/ops/install-signals.sql` (his signals and the
+  schedule), then the site.
+
 ## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
   and Blacklist are gone from the screen; their data and the blacklist check before sending stay.

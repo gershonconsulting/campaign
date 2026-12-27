@@ -47,3 +47,7 @@ verify_jwt = false
 [functions.campaign-writer]
 verify_jwt = false
 # Validates user JWT and operator membership itself; proposes texts, sends nothing.
+
+[functions.campaign-signals]
+verify_jwt = false
+# Dedicated scheduler secret; reads one page of a Sales Navigator search, sends nothing.

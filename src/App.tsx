@@ -83,6 +83,7 @@ import Sequence from './Sequence';
 import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
 import { campaignProblem, knowledgeProblem } from './knowledge';
 import { Onboarding } from './Onboarding';
+import { SignalsView } from './Signals';
 import { backToOnboarding } from './LinkedInStep';
 import { RadarConnection } from './RadarConnection';
 import { Writer } from './Writer';
@@ -110,6 +111,7 @@ const navItems = [
   ['campaigns', 'Campaigns', Megaphone],
   ['inbox', 'Follow-ups', Inbox],
   ['knowledge', 'Knowledge', BookOpen],
+  ['signals', 'Signals', Radio],
   ['reports', 'Reports', BarChart3],
   ['settings', 'Settings', Settings],
 ] as const;
@@ -528,6 +530,8 @@ export default function App() {
                 workspace={workspace}
                 beforeRequest={() => pending.current}
               />
+            ) : page === 'signals' ? (
+              <SignalsView notify={notify} />
             ) : page === 'onboarding' ? (
               <Onboarding
                 {...contentProps}
