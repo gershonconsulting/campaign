@@ -5,8 +5,9 @@ Last updated: 2026-12-27
 - Drafts 79 to 83 on the engine, two messages each, no invitation: new role, viewed his profile, follow Gershon Consulting,
   former colleagues, active on LinkedIn. People come from Sales Navigator people search (1st degree, owner/partner/CXO,
   11 to 200 employees, person and company outside the US and France), 100 people per request.
-- ❌ Migration 202612270030 (not installed): message-only and invitation campaigns get separate shares of the daily
-  profile lookups (`lookup_lane`). Without it, waiting invitations hold back every lookup. Install it before starting 79 to 83.
+- ✅ Migrations 202612270030 and 202612270040 installed 2026-12-27: message-only and invitation campaigns get separate shares
+  of the daily profile lookups (`lookup_lane`); a campaign scheduled for later takes no share before it starts.
+- ✅ Lists cleaned to 632 people and all five scheduled for Monday 2027-01-04, 8:30 AM New York (Olivier chose the date).
 
 ## People in common (2026-12-27, Olivier: "we need to know how many people they have in common") ❌ see install line
 - The number comes with the profile already read before each invitation: no extra LinkedIn request.

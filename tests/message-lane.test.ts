@@ -30,6 +30,7 @@ test('Message-only campaigns next to invitations', { timeout: 180_000 }, async (
     '202612250001_campaign_results',
     '202612250002_campaign_radar_feed',
     '202612270030_campaign_message_lane',
+    '202612270040_campaign_lane_start',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -129,5 +130,21 @@ test('Message-only campaigns next to invitations', { timeout: 180_000 }, async (
     );
     assert.equal(await lane(invites), true);
     assert.equal(await lane(messages), true, 'its waiting lookups are not in the stock');
+    assert.equal(await lane(later), false, 'nothing is reserved before it starts');
+    const before = await lookups(later);
+    await plan();
+    assert.equal(await lookups(later), before, 'the planner adds nothing before the start');
+    const first = '2027-01-04T15:00:00Z';
+    await q("update campaign_engine.campaign_actions set status='done' where campaign_id=$1", [
+      later,
+    ]);
+    const open = () => v('select campaign_engine.lookup_lane($1,$2) v', [later, first]);
+    assert.equal(await open(), true, 'the lane opens on its first day');
+    await q(
+      `insert into campaign_engine.campaign_actions(workspace_id,campaign_id,contact_id,sender_account_id,type,status,scheduled_for,idempotency_key)
+       select workspace_id,campaign_id,id,$2,'lookup','done',$3,id||':due' from campaign_engine.campaign_contacts where campaign_id=$1 limit 8`,
+      [later, s, first],
+    );
+    assert.equal(await open(), false, '12 + 8 lookups due that day reach the limit of 20');
   });
 });
