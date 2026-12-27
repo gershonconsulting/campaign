@@ -126,7 +126,10 @@ Deno.test('live lookup, invitation, first message and follow-up use the right ro
     ],
     (url) => {
       if (url.pathname.endsWith('/users/fake-person'))
-        return Response.json({ id: 'ACoA_fake', specifics: { network_distance: 'SECOND_DEGREE' } });
+        return Response.json({
+          id: 'ACoA_fake',
+          specifics: { network_distance: 'SECOND_DEGREE', shared_relations_count: 12 },
+        });
       if (url.pathname.endsWith('/relation-requests'))
         return Response.json({ object: 'RelationRequest', id: 'SENT_fake' }, { status: 201 });
       if (url.pathname.endsWith('/chats/send'))
@@ -145,6 +148,7 @@ Deno.test('live lookup, invitation, first message and follow-up use the right ro
   const lookup = r.rpcs[2].args;
   assert(lookup.p_result.provider_id === 'ACoA_fake');
   assert(lookup.p_result.network_distance === 'SECOND_DEGREE');
+  assert(lookup.p_result.shared_connections === 12);
   assert(r.provided[1].body.user_id === 'ACoA_fake' && r.provided[1].body.message);
   assert(Array.isArray(r.provided[2].body.users_ids), 'users_ids must be an array');
   assert(r.provided[3].url.pathname.endsWith('/chats/chat_fake/messages/send'));
