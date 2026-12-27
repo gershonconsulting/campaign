@@ -68,6 +68,14 @@ Last updated: 2026-12-25
 - ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
 - ❌ The writer has only been tested with simulated answers, not against the real Claude API.
 
+## Suggested ideal customers (2026-12-27, Olivier: "The persona feature from radar should be used also here")
+- ❌ Not installed yet: migration 202612270001, then the site. No LinkedIn call, no AI.
+- "Who do you sell to?" and Knowledge propose customers from Sales Navigator's Recommended Leads, which Radar's
+  extension reads. Same groups as Radar's Personas page (`src/personas.ts` follows `functions/api/personas.js`).
+- `campaign_persona_leads()` returns title, industry, size and place only, and only the member's own.
+- "Add" creates an ideal customer to complete and confirm; nothing existing is replaced.
+- Needs Radar: without it the panel offers to connect it. Reading the leads through Unipile is not built.
+
 ## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
   and Blacklist are gone from the screen; their data and the blacklist check before sending stay.

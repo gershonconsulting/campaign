@@ -3397,6 +3397,7 @@ select.rating {
 }
 .knowledge-section,
 .writer,
+.personas,
 .radar-step {
   margin: 20px 0;
 }
@@ -3517,6 +3518,27 @@ select.rating {
 .onboarding-steps button.active {
   color: inherit;
   font-weight: 650;
+}
+.personas ul {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.personas li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.personas li span,
+.personas li small {
+  display: block;
+  margin-top: 2px;
+}
+.personas li small {
+  color: var(--muted);
 }
 .onboarding-foot {
   display: flex;

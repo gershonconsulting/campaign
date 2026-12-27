@@ -3,6 +3,7 @@ import { Check, ChevronRight, MessageSquare, Plus, Trash2 } from 'lucide-react';
 import { type Campaign, type Data, uid } from './model';
 import {
   type Brief,
+  type Icp,
   type Knowledge,
   type Section,
   type SectionStatus,
@@ -23,6 +24,7 @@ import {
   targetOf,
 } from './knowledge';
 import { Materials } from './Materials';
+import { PersonaSuggestions } from './PersonaSuggestions';
 import { memberName } from './store';
 import { Badge, Button, Field, Panel, Select } from './ui';
 
@@ -88,10 +90,10 @@ export function useKnowledge(data: Data, change: Change, workspace: string, clie
     update,
     say: (id: string, status: Verdict['status'], comment = '') =>
       update((k) => judge(k, id, status, comment, by, new Date().toISOString())),
-    addIcp: () =>
+    addIcp: (icp: Omit<Icp, 'id'> = { name: '', description: icpOutline }) =>
       update((k) => ({
         ...k,
-        icps: [...k.icps, { id: uid(), name: '', description: icpOutline }],
+        icps: [...k.icps, { ...icp, id: uid() }],
       })),
   };
 }
@@ -264,8 +266,15 @@ export function KnowledgeView({
           notify('Empty sections drafted. Read each one, correct it, then confirm it.');
         }}
       />
-      {cards(['valueProp', 'icp'])}
-      <Button className="knowledge-add" onClick={addIcp}>
+      {cards(['valueProp'])}
+      <PersonaSuggestions
+        data={data}
+        editor={editor}
+        notify={notify}
+        onConnect={() => (location.hash = 'settings/general')}
+      />
+      {cards(['icp'])}
+      <Button className="knowledge-add" onClick={() => addIcp()}>
         <Plus size={16} />
         Add an ideal customer
       </Button>

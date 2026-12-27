@@ -4,6 +4,7 @@ import { type Data, uid, usesRadar } from './model';
 import { applyDraft, knowledgeProblem, sectionsOf, statusOf } from './knowledge';
 import { SectionCard, useKnowledge } from './Knowledge';
 import { Materials } from './Materials';
+import { PersonaSuggestions } from './PersonaSuggestions';
 import { LinkedInStep } from './LinkedInStep';
 import { useLinkedInConnect } from './LiveEngine';
 import { RadarConnection } from './RadarConnection';
@@ -104,10 +105,16 @@ export function Onboarding({
       )}
       {step === 1 && (
         <>
+          <PersonaSuggestions
+            data={data}
+            editor={editor}
+            notify={notify}
+            onConnect={() => setStep(3)}
+          />
           {targets.map((s) => (
             <SectionCard key={s.id} section={s} editor={editor} />
           ))}
-          <Button className="knowledge-add" onClick={addIcp}>
+          <Button className="knowledge-add" onClick={() => addIcp()}>
             <Plus size={16} />
             {targets.length ? 'Add another customer' : 'Describe your first customer'}
           </Button>
