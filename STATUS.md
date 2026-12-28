@@ -1,5 +1,12 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-27
+Last updated: 2026-12-28
+
+## Dashboard, Summary, Growth, Personas (2026-12-28, Olivier: number of running campaigns and their success rate; "Use the same format for the dashboard, the summary, the growth and the personas as Radar") ❌ to install and publish
+- Four pages under Overview (`src/Overview.tsx`, numbers in `src/overview.ts`), in the layout of Radar's pages, with visible campaigns only. The fit ring and the follow-ups use everyone who replied.
+- Success rate = replies per message sent, the same as "Reply rate" elsewhere. Numbers from before a campaign moved into Campaign are not in it.
+- A running campaign whose start date is ahead shows as "Scheduled" on every screen (`shownStatus` in `src/results.ts`). Display only: the database still says running.
+- Personas = job titles grouped by role (`roleOf`, Radar's rules). No verdict below 20 messages. Campaign has no industry, company size or country per person, so those rows of Radar's page are not there.
+- Install: migration 202612280020 (function `campaign_personas`; acceptances count only when Campaign sent the invitation), then the site.
 
 ## People in common (2026-12-27, Olivier: "we need to know how many people they have in common") ❌ see install line
 - The number comes with the profile already read before each invitation: no extra LinkedIn request.

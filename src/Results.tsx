@@ -47,6 +47,8 @@ import {
   profileUrl,
   rate,
   REASON_LABEL,
+  runningNow,
+  shownStatus,
   FIT_LABEL,
   STATE_LABEL,
   STATUS_LABEL,
@@ -163,17 +165,11 @@ export function ResultsProvider({
   );
 }
 
-const day = (v: string | null) =>
+export const day = (v: string | null) =>
   v
     ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : '–';
 export const n = (v: number) => v.toLocaleString('en-US');
-const PERIODS = [
-  { value: '7', label: 'Last 7 days' },
-  { value: '30', label: 'Last 30 days' },
-  { value: '90', label: 'Last 90 days' },
-  { value: '365', label: 'Last 12 months' },
-];
 
 export function Gate({ children }: { children: (data: Results) => ReactNode }) {
   const { data, error } = useResults();
@@ -211,7 +207,7 @@ export function Heading({
     </div>
   );
 }
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
@@ -279,7 +275,7 @@ function Trend({ data }: { data: Bucket[] }) {
   );
 }
 
-function Steps({ rows }: { rows: [string, number, string][] }) {
+export function Steps({ rows }: { rows: [string, number, string][] }) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return (
     <div className="funnel">
@@ -300,7 +296,7 @@ function Steps({ rows }: { rows: [string, number, string][] }) {
   );
 }
 
-function CampaignRows({
+export function CampaignRows({
   list,
   shared,
   navigate,
@@ -328,6 +324,11 @@ function CampaignRows({
             <th className="num">Accepted</th>
             <th className="num">Messages</th>
             <th className="num">Replies</th>
+            {compact && (
+              <th className="num" title="Replies per message sent">
+                Success rate
+              </th>
+            )}
             <th className="num">To follow up</th>
             {!compact && <th>Last activity</th>}
             {onDuplicate && (
@@ -356,7 +357,7 @@ function CampaignRows({
                 </a>
               </td>
               <td>
-                <Badge>{STATUS_LABEL[c.status]}</Badge>
+                <Badge>{STATUS_LABEL[shownStatus(c)]}</Badge>
               </td>
               {!compact && <td className="num">{n(c.contacts)}</td>}
               <td className="num">{n(c.invites)}</td>
@@ -368,8 +369,13 @@ function CampaignRows({
               <td className="num">{n(c.messages)}</td>
               <td className="num">
                 {n(c.replies)}
-                <small>{rate(c.replies, c.messages)}</small>
+                {!compact && <small>{rate(c.replies, c.messages)}</small>}
               </td>
+              {compact && (
+                <td className="num">
+                  <strong>{rate(c.replies, c.messages)}</strong>
+                </td>
+              )}
               <td className="num">
                 <strong className={c.todo ? 'todo' : ''}>{n(c.todo)}</strong>
               </td>
@@ -487,111 +493,6 @@ export function PeopleLinks({
   );
 }
 
-export function Dashboard({
-  navigate,
-  children,
-}: {
-  navigate: (p: string) => void;
-  children?: ReactNode;
-}) {
-  const { people, reload } = useResults();
-  const [days, setDays] = useState('30');
-  return (
-    <>
-      <Heading
-        title="Dashboard"
-        description="What your campaigns produced, and who is waiting for you."
-      >
-        <Select label="Period" value={days} onChange={setDays} options={PERIODS} />
-        <Button onClick={reload}>
-          <RefreshCw size={15} />
-          Refresh
-        </Button>
-        {children}
-      </Heading>
-      <Gate>
-        {(all) => {
-          const data = onScreen(all),
-            from = daysAgo(Number(days)),
-            to = daysAgo(1),
-            t = sum(data.daily, from, to),
-            before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
-            todo = people.filter((p) => followUpStatus(p) === 'todo'),
-            running = data.campaigns.filter((c) => c.status === 'running'),
-            recent = data.campaigns.filter((c) => c.invites || c.messages).slice(0, 6);
-          return (
-            <>
-              <div className="stats-grid">
-                <Tile
-                  label="Invitations sent"
-                  value={n(t.i)}
-                  sub={`${n(before.i)} in the period before`}
-                />
-                <Tile
-                  label="Acceptance rate"
-                  value={rate(t.a, t.i)}
-                  sub={`${n(t.a)} accepted · ${rate(before.a, before.i)} before`}
-                />
-                <Tile
-                  label="Reply rate"
-                  value={rate(t.r, t.m)}
-                  sub={`${n(t.r)} replies to ${n(t.m)} messages · ${rate(before.r, before.m)} before`}
-                />
-                <a className="stat-card link" href="#inbox">
-                  <span className="stat-label">People to follow up</span>
-                  <strong className="todo">{n(todo.length)}</strong>
-                  <small>Replied in the last {FOLLOW_UP_DAYS} days</small>
-                </a>
-              </div>
-              <div className="dashboard-grid">
-                <Panel title="Activity">
-                  <Trend data={buckets(data.daily, from, to)} />
-                </Panel>
-                <Panel title="From invitation to reply">
-                  <Steps
-                    rows={[
-                      ['Invitations sent', t.i, ''],
-                      ['Accepted', t.a, rate(t.a, t.i)],
-                      ['Messages sent', t.m, ''],
-                      ['Replies', t.r, rate(t.r, t.m)],
-                    ]}
-                  />
-                </Panel>
-              </div>
-              <Panel
-                title="Latest replies to follow up"
-                action={
-                  <a className="text-btn" href="#inbox">
-                    See all {n(todo.length)}
-                  </a>
-                }
-              >
-                <PeopleLinks list={todo.slice(0, 5)} />
-                {!todo.length && (
-                  <Empty title="Nobody is waiting" description="New replies appear here." />
-                )}
-              </Panel>
-              <br />
-              <Panel className="table-panel" title="">
-                <div className="table-toolbar">
-                  <strong>Campaign results, all time</strong>
-                  <span className="muted">
-                    {running.length} running · {data.campaigns.length} in total ·{' '}
-                    <a className="text-btn" href="#campaigns">
-                      See all
-                    </a>
-                  </span>
-                </div>
-                <CampaignRows list={recent} shared={data.shared} navigate={navigate} compact />
-              </Panel>
-            </>
-          );
-        }}
-      </Gate>
-    </>
-  );
-}
-
 /** The same three columns in every export. */
 export const commonColumns = (t: ReturnType<typeof inCommon>) => ({
   people_in_common_average: t.known ? t.average : '',
@@ -599,7 +500,7 @@ export const commonColumns = (t: ReturnType<typeof inCommon>) => ({
   invitations_measured: t.known,
 });
 
-const TABS = ['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'];
+const TABS = ['All', 'Running', 'Scheduled', 'Paused', 'Draft', 'Completed', 'Archived'];
 export function CampaignResultsList({
   navigate,
   onDuplicate,
@@ -615,7 +516,7 @@ export function CampaignResultsList({
         const data = onScreen(all);
         const inTab = (t: string) =>
           data.campaigns.filter((c) =>
-            t === 'All' ? c.status !== 'archived' : c.status === t.toLowerCase(),
+            t === 'All' ? c.status !== 'archived' : shownStatus(c) === t.toLowerCase(),
           );
         const list = inTab(tab).filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
         return (
@@ -638,7 +539,7 @@ export function CampaignResultsList({
                       list.map((c) => ({
                         campaign: c.name,
                         sent_with: c.source === 'botdog' ? 'Another tool' : 'Campaign',
-                        status: STATUS_LABEL[c.status],
+                        status: STATUS_LABEL[shownStatus(c)],
                         started: c.started_at?.slice(0, 10),
                         contacts: c.contacts,
                         invitations: c.invites,
@@ -822,10 +723,10 @@ export function CampaignResults({
               <div>
                 <h1>{c.name}</h1>
                 <p>
-                  <Badge>{STATUS_LABEL[c.status]}</Badge>{' '}
+                  <Badge>{STATUS_LABEL[shownStatus(c)]}</Badge>{' '}
                   {c.source === 'botdog'
                     ? `Earlier campaign · created ${day(c.started_at)} · final numbers from ${day(c.synced_at)}`
-                    : `${c.sender || 'No sender'} · ${c.started_at ? `started ${day(c.started_at)}` : 'not started'}`}
+                    : `${c.sender || 'No sender'} · ${c.started_at ? `${shownStatus(c) === 'scheduled' ? 'starts' : 'started'} ${day(c.started_at)}` : 'not started'}`}
                 </p>
               </div>
               <div className="row">
