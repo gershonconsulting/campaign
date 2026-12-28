@@ -188,6 +188,10 @@ Last updated: 2026-12-27
 - ✅ Reply check before message 1 too (migration 202612260012, campaign-worker, installed 2026-12-25 with
   Olivier's OK): looks for a conversation, reads it only when one exists, and holds the message if the
   person wrote since our invitation. If LinkedIn can't be checked, the message waits.
+- ✅ LinkedIn's invitation limit holds invitations only (migration 202612280001, installed 2026-12-28 with
+  Olivier's OK): 24 hours, then one try; people keep their place, messages go on. Two refusals in a row
+  within 24 hours still pause the account. Invitations are held until Wednesday 12-30, 8:30 AM
+  (`sender_accounts.invites_hold_until`). Daily limit 25 since 2026-12-25 (Olivier).
 - LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
   120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.
