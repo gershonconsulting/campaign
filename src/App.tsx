@@ -319,7 +319,7 @@ export default function App() {
     const name = await numbered(`${c.name} (copy)`);
     if (name) setCopying({ name, steps: c.steps, notes: [], from: c });
   }
-  /** Any campaign in the results list, including the earlier ones sent with Botdog. */
+  /** Any campaign in the results list, including the earlier ones. */
   async function duplicateResult(c: ResultCampaign) {
     const own = latest.current?.campaigns.find((x) => x.id === c.app_campaign_id);
     if (own) return duplicate(own);

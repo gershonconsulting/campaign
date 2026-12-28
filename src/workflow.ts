@@ -263,8 +263,7 @@ export const workflowTemplates = [
   {
     id: 'demo',
     label: 'Qualified demo follow-up',
-    description:
-      'Botdog B03 derivative: qualification, connection branch, 3 messages. No AI review.',
+    description: 'Qualification, connection branch, 3 messages. No AI review.',
     nodes: [
       act('entry', 'visit', 'qualified'),
       gate('qualified', 'qualified', 'connected', 'filtered'),
@@ -285,8 +284,7 @@ export const workflowTemplates = [
   {
     id: 'shared',
     label: 'Existing and new connections',
-    description:
-      'Botdog B08 derivative: separate connection paths share one message. No reactions/comments.',
+    description: 'Separate connection paths share one message. No reactions/comments.',
     nodes: [
       act('entry', 'visit', 'connected'),
       gate('connected', 'connected', 'message', 'invite'),
@@ -302,7 +300,7 @@ export const workflowTemplates = [
     id: 'review',
     label: 'Qualification only',
     description:
-      'Botdog B10 derivative: record a review task instead of automated AI qualification. No invitation or message.',
+      'Record a review task instead of automated AI qualification. No invitation or message.',
     nodes: [
       act('entry', 'visit', 'qualified'),
       gate('qualified', 'qualified', 'review', 'filtered'),

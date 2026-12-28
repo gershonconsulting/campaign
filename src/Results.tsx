@@ -351,7 +351,7 @@ function CampaignRows({
                   </span>
                   <span>
                     <strong title={c.name}>{c.name}</strong>
-                    <small>{c.source === 'botdog' ? 'Sent with Botdog' : c.sender}</small>
+                    <small>{c.source === 'botdog' ? 'Earlier campaign' : c.sender}</small>
                   </span>
                 </a>
               </td>
@@ -637,7 +637,7 @@ export function CampaignResultsList({
                       'campaign-results.csv',
                       list.map((c) => ({
                         campaign: c.name,
-                        sent_with: c.source === 'botdog' ? 'Botdog' : 'Campaign',
+                        sent_with: c.source === 'botdog' ? 'Another tool' : 'Campaign',
                         status: STATUS_LABEL[c.status],
                         started: c.started_at?.slice(0, 10),
                         contacts: c.contacts,
@@ -708,7 +708,7 @@ function Messages({ id }: { id: string }) {
       )}
       {!data && !error && <p className="muted">Loading messages…</p>}
       {data && !data.steps && (
-        <Empty title="Messages not read yet" description="They are copied from Botdog shortly." />
+        <Empty title="No messages" description="They were not kept for this campaign." />
       )}
       {data?.steps && !steps.length && (
         <Empty title="No messages" description="This campaign has no sequence." />
@@ -824,7 +824,7 @@ export function CampaignResults({
                 <p>
                   <Badge>{STATUS_LABEL[c.status]}</Badge>{' '}
                   {c.source === 'botdog'
-                    ? `Sent with Botdog · created ${day(c.started_at)} · numbers read ${c.synced_at ? new Date(c.synced_at).toLocaleString() : 'soon'}`
+                    ? `Earlier campaign · created ${day(c.started_at)} · final numbers from ${day(c.synced_at)}`
                     : `${c.sender || 'No sender'} · ${c.started_at ? `started ${day(c.started_at)}` : 'not started'}`}
                 </p>
               </div>

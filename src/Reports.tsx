@@ -266,9 +266,9 @@ function Body({
       </Panel>
       <p className="muted report-note">
         Days are New York days, and weeks run from Monday to Sunday. Acceptances and replies count
-        on the day they arrive, even when the invitation or message went out earlier. Campaigns sent
-        with Botdog are not included. “In common” is the average number of people the sender and the
-        invited person both know, read when the invitation was prepared.
+        on the day they arrive, even when the invitation or message went out earlier. Earlier
+        campaigns sent with another tool are not included. “In common” is the average number of
+        people the sender and the invited person both know, read when the invitation was prepared.
       </p>
     </>
   );
