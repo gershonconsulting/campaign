@@ -258,8 +258,29 @@ export function verdict(c: ResultCampaign, all: ResultCampaign[]): string {
   return `${parts.join(', ')}.${small}`;
 }
 
+/** The status to show: a running campaign whose start date is still ahead is only scheduled. */
+export const shownStatus = (c: Pick<ResultCampaign, 'status' | 'started_at'>, now = new Date()) =>
+  c.status === 'running' && c.started_at && Date.parse(c.started_at) > +now
+    ? 'scheduled'
+    : c.status;
+/** The campaigns running now, how many start later, and their success since they started.
+ * Success = replies per message sent, the same reply rate as everywhere else. */
+export function runningNow(campaigns: ResultCampaign[], now = new Date()) {
+  const list = campaigns.filter((c) => shownStatus(c, now) === 'running');
+  const messages = list.reduce((s, c) => s + c.messages, 0),
+    replies = list.reduce((s, c) => s + c.replies, 0);
+  return {
+    list,
+    scheduled: campaigns.filter((c) => shownStatus(c, now) === 'scheduled').length,
+    messages,
+    replies,
+    success: rate(replies, messages),
+  };
+}
+
 export const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
+  scheduled: 'Scheduled',
   running: 'Running',
   paused: 'Paused',
   completed: 'Completed',

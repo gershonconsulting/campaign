@@ -532,6 +532,7 @@ main {
   color: #208146;
 }
 .badge.paused,
+.badge.scheduled,
 .badge.invited {
   background: #fff7e6;
   color: #a3710a;
@@ -602,6 +603,11 @@ main {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 24px;
+}
+@media (min-width: 1001px) {
+  .stats-grid.by-three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .stat-card {
   background: white;

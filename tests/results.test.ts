@@ -8,6 +8,8 @@ import {
   followUpStatus,
   inCommon,
   rate,
+  runningNow,
+  shownStatus,
   sum,
   verdict,
   visible,
@@ -46,6 +48,26 @@ test('a reply is to follow up for 30 days unless marked done', () => {
   assert.equal(followUpStatus(p('2026-11-25T12:00:00Z'), now), 'todo');
   assert.equal(followUpStatus(p('2026-11-23T12:00:00Z'), now), 'older');
   assert.equal(followUpStatus(p('2026-12-24T12:00:00Z', true), now), 'done');
+});
+
+test('running campaigns leave out the ones that start later, and share one success rate', () => {
+  const now = new Date('2026-12-28T17:00:00Z');
+  const c = (status: string, started_at: string | null, messages: number, replies: number) =>
+    ({ status, started_at, messages, replies }) as ResultCampaign;
+  const all = [
+    c('running', '2026-12-25T15:00:00Z', 5, 1),
+    c('running', '2026-12-28T16:00:00Z', 15, 2),
+    c('running', '2027-01-04T13:30:00Z', 0, 0),
+    c('completed', '2026-12-17T17:00:00Z', 24, 24),
+    c('draft', null, 0, 0),
+  ];
+  const r = runningNow(all, now);
+  assert.equal(r.list.length, 2);
+  assert.equal(r.scheduled, 1);
+  assert.equal(r.success, '15%');
+  assert.equal(shownStatus(all[2], new Date('2027-01-05T00:00:00Z')), 'running');
+  assert.equal(shownStatus(all[4], now), 'draft');
+  assert.equal(runningNow([], now).success, '–');
 });
 
 test('periods, bars and rates', () => {
