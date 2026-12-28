@@ -9,6 +9,19 @@ Last updated: 2026-12-27
   2026-12-27 on one real profile: `shared_relations_count` is at the top level of the answer (undocumented for profiles).
 - Invitations sent, or people already read, before the install have no number. Do not reopen profiles for it.
 
+## No connection to Botdog (2026-12-28, Olivier: "remove all connections to Botdog, this is an independent platform")
+- Campaign reads and writes nothing in Botdog: function `campaign-history`, its cron job and its database functions
+  are gone (migration 202612280010), no screen names or links to it. Radar stays the prospect source; KYC is not used.
+- Kept: the saved history (33 earlier campaigns, who replied, their sequences) in `history_*`. It no longer changes.
+  `source = 'botdog'` there is only a stored value; the screens say "Earlier campaign".
+- Replies from earlier campaigns open the LinkedIn conversation, else the profile. The rating run finds missing
+  conversations on LinkedIn, at most 30 people a day.
+- Botdog 34 and 27 fully paused 2026-12-28. Campaigns "34 - …" and "27 - …" continue their people (Olivier's choice),
+  like Radar Prospects did: `wait_until` = sent + 180 days for open invitations.
+- Radar still holds its own Botdog key, columns and inactive push job. Its feed must keep skipping people with
+  `botdog_pushed` set, or they would be contacted twice.
+- Older notes below that mention Botdog syncs or links describe the past.
+
 ## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
 - `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and
   the list; nothing is deleted. Follow-ups, ratings and numbering still use everything. Migration 202612260007.
@@ -40,7 +53,7 @@ Last updated: 2026-12-27
 - Rules (Olivier, 2026-12-25): "Interest is based on the response we get from the prospect", "Fit is based on the match between the ICP and the profile".
 - Fit today: Gershon's ICP in Radar (Radar's grade, else the job title); none for campaigns Radar does not feed. The screen shows the source.
 - ❌ Fit against the campaign's own target: needs the ideal customers in Knowledge and `ANTHROPIC_API_KEY`.
-- Interest is read in Botdog when the reply is unread and nothing was sent since, else on LinkedIn.
+- Interest is read on LinkedIn only (Botdog no longer read since 2026-12-28).
 - ✅ No message text stored; the reason is one word from a fixed list. A rating set by hand always wins.
 - Last 30 days only; older replies get Fit only. At most 30 people a day (its share of Unipile's 100 a day),
   starting 2026-12-26 10:10 AM New York: 2 of about 50 were rated before the daily limit was reached.

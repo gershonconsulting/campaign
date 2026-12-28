@@ -13,32 +13,15 @@ import {
   visible,
   type ResultCampaign,
 } from '../src/results.ts';
-import {
-  BotdogError,
-  profileSlug,
-  sequenceSteps,
-  slices,
-  syncHistory,
-} from '../supabase/functions/_shared/history.ts';
 
 test('a follow-up link opens the exact conversation, else the profile, and says which', () => {
-  const chat = 'fakeFAKEfakeFAKEfa_-12';
-  assert.deepEqual(conversationLink({ thread: 'CLASSIC_2-ZmFrZQ==', botdog: chat, slug: 'fake' }), {
+  assert.deepEqual(conversationLink({ thread: 'CLASSIC_2-ZmFrZQ==', slug: 'fake' }), {
     label: 'Open conversation',
     url: 'https://www.linkedin.com/messaging/thread/2-ZmFrZQ==/',
   });
-  assert.deepEqual(conversationLink({ thread: null, botdog: chat, slug: 'fake' }), {
-    label: 'Open in Botdog',
-    url: `https://app.botdog.co/unified-inbox?chatId=${chat}`,
-  });
   const profile = { label: 'Open profile', url: 'https://www.linkedin.com/in/jos%C3%A9/' };
-  assert.deepEqual(conversationLink({ thread: null, slug: 'josé' }), profile);
-  assert.deepEqual(
-    conversationLink({ thread: 'CLASSIC_2-x/../../evil?', botdog: 'x&y=/evil', slug: 'josé' }),
-    profile,
-  );
-  assert.equal(profileSlug('https://www.linkedin.com/in/jos%C3%A9/?x=1'), 'josé');
-  assert.equal(profileSlug('https://example.com/'), '');
+  for (const thread of [null, 'CLASSIC_2-x/../../evil?'])
+    assert.deepEqual(conversationLink({ thread, slug: 'josé' }), profile);
 });
 
 test('hidden campaigns leave the screens with their numbers', () => {
@@ -63,54 +46,6 @@ test('a reply is to follow up for 30 days unless marked done', () => {
   assert.equal(followUpStatus(p('2026-11-25T12:00:00Z'), now), 'todo');
   assert.equal(followUpStatus(p('2026-11-23T12:00:00Z'), now), 'older');
   assert.equal(followUpStatus(p('2026-12-24T12:00:00Z', true), now), 'done');
-});
-
-test('long campaigns are read in slices of less than 90 days, without gaps', () => {
-  const s = slices('2025-10-27', '2026-12-24');
-  assert.equal(s[0][0], '2025-10-27');
-  assert.equal(s.at(-1)![1], '2026-12-24');
-  for (let i = 1; i < s.length; i++)
-    assert.equal(Date.parse(s[i][0]) - Date.parse(s[i - 1][1]), 86400000);
-  assert.deepEqual(slices('2026-12-24', '2026-12-24'), [['2026-12-24', '2026-12-24']]);
-});
-
-test('a Botdog step graph becomes a main path and titled side paths', () => {
-  const msg = (id: number, message: string, next: number | null) => ({
-    id,
-    stepType: 'SEND_MESSAGE',
-    metadata: { message },
-    next,
-  });
-  const steps = sequenceSteps({
-    firstStep: 1,
-    steps: [
-      {
-        id: 1,
-        stepType: 'PROFILE_VISIT',
-        choice: { is_pending: null, is_connected: 7, is_not_connected: 2 },
-      },
-      { id: 2, stepType: 'SEND_INVITATION', metadata: { message: '' }, next: 3 },
-      {
-        id: 3,
-        stepType: 'WAIT_FOR_INVITATION_RESPONSE',
-        metadata: { waitTimeInMs: 1209600000 },
-        choice: { expired: null, invitation_accepted: 4 },
-      },
-      { id: 4, stepType: 'SLEEP', metadata: { unit: 'DAYS', value: 2 }, next: 5 },
-      msg(5, ' first ', 6),
-      msg(6, 'second', 1), // a loop must not hang
-      msg(7, 'known', null),
-    ],
-  });
-  assert.deepEqual(steps, [
-    { type: 'visit', hours: 0, text: '' },
-    { type: 'invite', hours: 0, text: '' },
-    { type: 'acceptance', hours: 336, text: '' },
-    { type: 'message', hours: 48, text: 'first' },
-    { type: 'message', hours: 0, text: 'second' },
-    { type: 'message', hours: 0, text: 'known', path: 'Already connected' },
-  ]);
-  assert.deepEqual(sequenceSteps({ firstStep: null, steps: [] }), []);
 });
 
 test('periods, bars and rates', () => {
@@ -256,99 +191,34 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
   });
 
   const old = '11111111-1111-4111-8111-111111111111';
-  const calls: string[] = [];
-  const get = async (path: string, key: string) => {
-    calls.push(path);
-    assert.equal(key, 'fake-key');
-    if (path === 'users') return [{ id: 'user1', name: 'Fake Colleague' }];
-    if (path === 'leads/lead1')
-      return { chatId: 'chat1', senderUserId: 'user1', lastMessage: 'private words' };
-    if (path === 'leads/lead2') throw new BotdogError(404);
-    if (path === 'campaigns')
-      return [
-        { id: old, name: ' Old one ', status: 'COMPLETED', createdAt: '2026-12-01T00:00:00Z' },
-      ];
-    if (path.endsWith('/statistics'))
-      return {
-        statistics: {
-          totalLeadCount: 50,
-          totalLeadsInProgress: 1,
-          totalLeadsSkipped: 2,
-          invitationsSent: 20,
-          invitationsAccepted: 8,
-          messagesSent: 8,
-          messagesReplied: 2,
-          profileVisits: 30,
-        },
-      };
-    if (path.endsWith('/sequence'))
-      return {
-        firstStep: 1,
-        steps: [
-          {
-            id: 1,
-            stepType: 'SEND_MESSAGE',
-            metadata: { message: 'Hi {{firstName | there}}' },
-            next: null,
-          },
-        ],
-      };
-    if (path.startsWith('analytics'))
-      return {
-        data: [
-          {
-            date: '2026-12-02',
-            invitationsSent: 20,
-            invitationsAccepted: 8,
-            messagesSent: 8,
-            messagesReplied: 2,
-          },
-          {
-            date: '2026-12-03',
-            invitationsSent: 0,
-            invitationsAccepted: 0,
-            messagesSent: 0,
-            messagesReplied: 0,
-          },
-        ],
-      };
-    const lead = (n: number, more = {}) => ({
+  // An earlier campaign as it was copied, with an empty day.
+  const earlier = { p_workspace: one.w, p_campaign: old };
+  await rpc('campaign_history_list', {
+    p_workspace: one.w,
+    p_campaigns: [{ id: old, name: 'Old one', status: 'completed', created_at: '2026-12-01' }],
+  });
+  await rpc('campaign_history_save', {
+    ...earlier,
+    p_stats: { contacts: 50, invites: 20, accepted: 8, messages: 8, replies: 2 },
+    p_daily: [
+      { date: '2026-12-02', invites: 20, accepted: 8, messages: 8, replies: 2 },
+      { date: '2026-12-03', invites: 0, accepted: 0, messages: 0, replies: 0 },
+    ],
+  });
+  await rpc('campaign_history_steps', {
+    ...earlier,
+    p_steps: [{ type: 'message', hours: 0, text: 'Hi {{firstName | there}}' }],
+  });
+  await rpc('campaign_history_replies', {
+    p_workspace: one.w,
+    p_people: [1, 2].map((n) => ({
       id: `lead${n}`,
-      campaignId: old,
+      campaign: old,
       name: `Old ${n}`,
-      linkedinProfile: `https://www.linkedin.com/in/old-${n}`,
-      company: null,
-      job: 'CEO',
-      repliedAt: `2026-12-0${n + 2}T00:00:00Z`,
-      ...more,
-    });
-    return path.includes('cursor=')
-      ? { data: [lead(2), lead(3, { linkedinProfile: 'nope' })], nextCursor: null }
-      : { data: [lead(1)], nextCursor: 'next' };
-  };
-
-  await t.test('earlier campaigns are copied with every page of replies', async () => {
-    const r = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
-    assert.deepEqual(r, { waiting: 1, updated: 1, replies: 2, chats: 2 });
-    assert.ok(
-      calls.includes(`analytics/daily?campaignId=${old}&startDate=2026-12-01&endDate=2026-12-24`),
-    );
-    const again = await syncHistory(rpc, get, new Date('2026-12-24T12:00:00Z'));
-    assert.equal(again.chats, 0, 'each conversation is looked up once');
-    const kept = await q('select * from campaign_engine.history_replies order by id');
-    assert.deepEqual(
-      kept.map((x: any) => [x.botdog_chat, x.sender]),
-      [
-        ['chat1', 'Fake Colleague'],
-        [null, null],
-      ],
-    );
-    assert.ok(!JSON.stringify(kept).includes('private words'));
-    assert.equal(again.updated, 0, 'a finished campaign is refreshed once a day');
-    const failed = await syncHistory(rpc, async () => {
-      throw new BotdogError(429);
-    });
-    assert.equal(failed.updated, 0);
+      title: 'CEO',
+      slug: `old-${n}`,
+      at: `2026-12-0${n + 2}T00:00:00Z`,
+    })),
   });
 
   await t.test('a member sees one list of results for both kinds of campaign', async () => {
@@ -499,7 +369,6 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       await rpc('campaign_followup_done', { p_source: 'campaign', p_ids: [ct], p_done: true }),
       1,
     );
-    await syncHistory(rpc, get);
     f = await rpc('campaign_followups');
     assert.deepEqual(
       f.map((x: any) => x.done),

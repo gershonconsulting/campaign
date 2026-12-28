@@ -100,7 +100,7 @@ async function read<T>(name: string, args?: Record<string, unknown>): Promise<T 
   if (error) throw error;
   return data as T;
 }
-/** Results of every campaign, including the earlier ones sent with Botdog. */
+/** Results of every campaign, including the earlier ones. */
 export const results = () => read<Results>('campaign_results');
 /** People who replied: names and links only, never what they wrote. */
 export const followUps = () => read<FollowUp[]>('campaign_followups');
