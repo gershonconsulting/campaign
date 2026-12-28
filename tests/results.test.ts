@@ -144,6 +144,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612260007_campaign_hidden',
     '202612260020_campaign_messages',
     '202612270010_campaign_people_in_common',
+    '202612280020_campaign_personas',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -403,10 +404,44 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     assert.equal((await rpc('campaign_followups'))[0].done, false);
   });
 
+  await t.test('personas count visible campaigns, and only invitations Campaign sent', async () => {
+    await as(one.u);
+    const before = await rpc('campaign_personas');
+    const [row] = before.filter((x: any) => x.c === c);
+    assert.equal(
+      before.every((x: any) => x.c === c),
+      true,
+      'no earlier campaigns',
+    );
+    assert.equal(row.n, 2);
+    assert.equal(row.r, 1);
+    assert.equal(row.ex.name, 'Fake1 Person', 'the example is someone who replied');
+    const accepted = async () => {
+      const r = await rpc('campaign_results');
+      return [
+        r.campaigns.find((x: any) => x.id === c).accepted,
+        r.daily.filter((x: any) => x.c === c).reduce((s: number, x: any) => s + x.a, 0),
+      ];
+    };
+    const was = await accepted();
+    // Accepted, but the invitation went out with another tool.
+    const moved = await v(
+      `insert into campaign_engine.campaign_contacts(workspace_id,campaign_id,linkedin_public_id,title,state,invite_sent_at,connected_at)
+       values($1,$2,'fake-moved','CEO','connected',now()-interval '2 days',now()) returning id v`,
+      [one.w, c],
+    );
+    assert.deepEqual(await accepted(), was);
+    await q(`update campaign_engine.campaigns set hidden=true where id=$1`, [c]);
+    assert.deepEqual(await rpc('campaign_personas'), []);
+    await q(`update campaign_engine.campaigns set hidden=false where id=$1`, [c]);
+    await q(`delete from campaign_engine.campaign_contacts where id=$1`, [moved]);
+  });
+
   await t.test('another workspace sees and changes nothing', async () => {
     await as(two.u);
     assert.deepEqual((await rpc('campaign_results')).campaigns, []);
     assert.deepEqual((await rpc('campaign_results')).shared, []);
+    assert.deepEqual(await rpc('campaign_personas'), []);
     assert.deepEqual(await rpc('campaign_followups'), []);
     assert.equal(
       await rpc('campaign_followup_done', { p_source: 'botdog', p_ids: ['lead1'], p_done: true }),
@@ -417,7 +452,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       await assert.rejects(rpc('campaign_messages', { p_campaign: id }), /Unknown campaign/);
     await assert.rejects(rpc('campaign_person_messages', { p_contact: ct }), /Unknown person/);
     await as(randomUUID());
-    for (const f of ['campaign_results', 'campaign_followups'])
+    for (const f of ['campaign_results', 'campaign_followups', 'campaign_personas'])
       await assert.rejects(rpc(f), /membership/);
     const may = (r: string, f: string) =>
       v('select has_function_privilege($1,$2,$3) v', [r, `public.${f}`, 'execute']);
@@ -432,7 +467,11 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       'campaign_engine_reply(uuid,text,text,text,timestamptz)',
     ])
       for (const r of ['anon', 'authenticated']) assert.equal(await may(r, f), false, f);
-    for (const f of ['campaign_messages(uuid)', 'campaign_person_messages(uuid)'])
+    for (const f of [
+      'campaign_personas()',
+      'campaign_messages(uuid)',
+      'campaign_person_messages(uuid)',
+    ])
       assert.deepEqual([await may('anon', f), await may('authenticated', f)], [false, true]);
     assert.equal(await may('anon', 'campaign_results()'), false);
     assert.equal(await may('authenticated', 'campaign_results()'), true);

@@ -34,6 +34,8 @@ import {
   StopCircle,
   BookOpen,
   BarChart3,
+  List,
+  TrendingUp,
 } from 'lucide-react';
 import {
   type Data,
@@ -70,11 +72,11 @@ import { ConnectLinkedIn, LiveSenders, useLinkedInConnect } from './LiveEngine';
 import {
   CampaignResults,
   CampaignResultsList,
-  Dashboard,
   FollowUps,
   ResultsProvider,
   useResults,
 } from './Results';
+import { Dashboard, Growth, Personas, Summary } from './Overview';
 import Reports from './Reports';
 import { followUpStatus, type ResultCampaign } from './results';
 import { campaignNumber, keepNumber, nextNumber, withNumber } from './numbering';
@@ -108,6 +110,9 @@ const full = (p?: Person) =>
   p ? `${p.firstName} ${p.lastName}`.trim() || 'Unnamed prospect' : 'Unknown prospect';
 const navItems = [
   ['overview', 'Dashboard', LayoutDashboard],
+  ['summary', 'Summary', List],
+  ['growth', 'Growth', TrendingUp],
+  ['personas', 'Personas', Users],
   ['campaigns', 'Campaigns', Megaphone],
   ['inbox', 'Follow-ups', Inbox],
   ['knowledge', 'Knowledge', BookOpen],
@@ -363,9 +368,23 @@ export default function App() {
               <ChevronRight size={16} />
             </a>
           )}
+          <div className="nav-label">OVERVIEW</div>
+          <nav>
+            {navItems.slice(0, 4).map(([key, label, Icon]) => (
+              <a
+                href={`#${key}`}
+                key={key}
+                className={page === key ? 'active' : ''}
+                onClick={() => setMobile(false)}
+              >
+                <Icon size={19} />
+                <span>{label}</span>
+              </a>
+            ))}
+          </nav>
           <div className="nav-label">WORKSPACE</div>
           <nav>
-            {navItems.slice(0, 3).map(([key, label, Icon]) => (
+            {navItems.slice(4, 6).map(([key, label, Icon]) => (
               <a
                 href={`#${key}`}
                 key={key}
@@ -384,7 +403,7 @@ export default function App() {
           </nav>
           <div className="nav-label">MANAGE</div>
           <nav>
-            {navItems.slice(3).map(([key, label, Icon]) => (
+            {navItems.slice(6).map(([key, label, Icon]) => (
               <a
                 href={`#${key}`}
                 key={key}
@@ -503,12 +522,18 @@ export default function App() {
             ) : page === 'reports' ? (
               <Reports />
             ) : page === 'overview' ? (
-              <Dashboard navigate={navigate}>
+              <Dashboard>
                 <Button onClick={() => setCreate(true)} primary>
                   <Plus size={17} />
                   Create campaign
                 </Button>
               </Dashboard>
+            ) : page === 'summary' ? (
+              <Summary navigate={navigate} />
+            ) : page === 'growth' ? (
+              <Growth />
+            ) : page === 'personas' ? (
+              <Personas />
             ) : page.startsWith('results/') ? (
               <CampaignResults key={page} id={page.slice(8)} onDuplicate={duplicateResult} />
             ) : ['campaigns', 'contacts'].includes(page) ? (

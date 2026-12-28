@@ -1,3 +1,4 @@
+import type { TitleRow } from './overview';
 import type { PersonaLead } from './personas';
 import type { Choices, SignalLeads, SignalsInfo } from './signals';
 import { createClient } from '@supabase/supabase-js';
@@ -104,6 +105,8 @@ async function read<T>(name: string, args?: Record<string, unknown>): Promise<T 
 export const results = () => read<Results>('campaign_results');
 /** People who replied: names and links only, never what they wrote. */
 export const followUps = () => read<FollowUp[]>('campaign_followups');
+/** People of the visible campaigns by campaign and job title, for the Personas page. */
+export const personaRows = () => read<TitleRow[]>('campaign_personas');
 export const campaignPeople = (id: string, state: string, search: string, offset: number) =>
   read<People>('campaign_people', {
     p_campaign: id,

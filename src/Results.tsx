@@ -165,17 +165,11 @@ export function ResultsProvider({
   );
 }
 
-const day = (v: string | null) =>
+export const day = (v: string | null) =>
   v
     ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : '–';
 export const n = (v: number) => v.toLocaleString('en-US');
-const PERIODS = [
-  { value: '7', label: 'Last 7 days' },
-  { value: '30', label: 'Last 30 days' },
-  { value: '90', label: 'Last 90 days' },
-  { value: '365', label: 'Last 12 months' },
-];
 
 export function Gate({ children }: { children: (data: Results) => ReactNode }) {
   const { data, error } = useResults();
@@ -213,7 +207,7 @@ export function Heading({
     </div>
   );
 }
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
@@ -281,7 +275,7 @@ function Trend({ data }: { data: Bucket[] }) {
   );
 }
 
-function Steps({ rows }: { rows: [string, number, string][] }) {
+export function Steps({ rows }: { rows: [string, number, string][] }) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return (
     <div className="funnel">
@@ -302,7 +296,7 @@ function Steps({ rows }: { rows: [string, number, string][] }) {
   );
 }
 
-function CampaignRows({
+export function CampaignRows({
   list,
   shared,
   navigate,
@@ -496,135 +490,6 @@ export function PeopleLinks({
       ))}
       {reading && <Conversation person={reading} onClose={() => setReading(null)} />}
     </div>
-  );
-}
-
-export function Dashboard({
-  navigate,
-  children,
-}: {
-  navigate: (p: string) => void;
-  children?: ReactNode;
-}) {
-  const { people, reload } = useResults();
-  const [days, setDays] = useState('30');
-  return (
-    <>
-      <Heading
-        title="Dashboard"
-        description="What your campaigns produced, and who is waiting for you."
-      >
-        <Select label="Period" value={days} onChange={setDays} options={PERIODS} />
-        <Button onClick={reload}>
-          <RefreshCw size={15} />
-          Refresh
-        </Button>
-        {children}
-      </Heading>
-      <Gate>
-        {(all) => {
-          const data = onScreen(all),
-            from = daysAgo(Number(days)),
-            to = daysAgo(1),
-            t = sum(data.daily, from, to),
-            before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
-            todo = people.filter((p) => followUpStatus(p) === 'todo'),
-            running = runningNow(data.campaigns),
-            // Every running campaign, then the latest others that sent something.
-            shown = [
-              ...running.list,
-              ...data.campaigns
-                .filter((c) => !running.list.includes(c) && (c.invites || c.messages))
-                .slice(0, 6),
-            ];
-          return (
-            <>
-              <div className="stats-grid by-three">
-                <a className="stat-card link" href="#campaigns">
-                  <span className="stat-label">Running campaigns</span>
-                  <strong>{n(running.list.length)}</strong>
-                  <small>
-                    {running.scheduled
-                      ? `${n(running.scheduled)} more scheduled to start later`
-                      : 'Active right now'}
-                  </small>
-                </a>
-                <Tile
-                  label="Success rate of running campaigns"
-                  value={running.success}
-                  sub={
-                    running.messages
-                      ? `${n(running.replies)} ${running.replies === 1 ? 'reply' : 'replies'} to ${n(running.messages)} messages since they started`
-                      : 'No messages sent yet'
-                  }
-                />
-                <a className="stat-card link" href="#inbox">
-                  <span className="stat-label">People to follow up</span>
-                  <strong className="todo">{n(todo.length)}</strong>
-                  <small>Replied in the last {FOLLOW_UP_DAYS} days</small>
-                </a>
-                <Tile
-                  label="Invitations sent"
-                  value={n(t.i)}
-                  sub={`${n(before.i)} in the period before`}
-                />
-                <Tile
-                  label="Acceptance rate"
-                  value={rate(t.a, t.i)}
-                  sub={`${n(t.a)} accepted · ${rate(before.a, before.i)} before`}
-                />
-                <Tile
-                  label="Reply rate"
-                  value={rate(t.r, t.m)}
-                  sub={`${n(t.r)} replies to ${n(t.m)} messages · ${rate(before.r, before.m)} before`}
-                />
-              </div>
-              <div className="dashboard-grid">
-                <Panel title="Activity">
-                  <Trend data={buckets(data.daily, from, to)} />
-                </Panel>
-                <Panel title="From invitation to reply">
-                  <Steps
-                    rows={[
-                      ['Invitations sent', t.i, ''],
-                      ['Accepted', t.a, rate(t.a, t.i)],
-                      ['Messages sent', t.m, ''],
-                      ['Replies', t.r, rate(t.r, t.m)],
-                    ]}
-                  />
-                </Panel>
-              </div>
-              <Panel
-                title="Latest replies to follow up"
-                action={
-                  <a className="text-btn" href="#inbox">
-                    See all {n(todo.length)}
-                  </a>
-                }
-              >
-                <PeopleLinks list={todo.slice(0, 5)} />
-                {!todo.length && (
-                  <Empty title="Nobody is waiting" description="New replies appear here." />
-                )}
-              </Panel>
-              <br />
-              <Panel className="table-panel" title="">
-                <div className="table-toolbar">
-                  <strong>Campaign results, all time</strong>
-                  <span className="muted">
-                    {running.list.length} running · {data.campaigns.length} in total ·{' '}
-                    <a className="text-btn" href="#campaigns">
-                      See all
-                    </a>
-                  </span>
-                </div>
-                <CampaignRows list={shown} shared={data.shared} navigate={navigate} compact />
-              </Panel>
-            </>
-          );
-        }}
-      </Gate>
-    </>
   );
 }
 
