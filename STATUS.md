@@ -84,7 +84,7 @@ Last updated: 2026-12-27
 - "Add" creates an ideal customer to complete and confirm; nothing existing is replaced.
 - Needs Radar: without it the panel offers to connect it. Reading the leads through Unipile is not built.
 
-## Signals (2026-12-27, Olivier: "This is for me. Implement it. But we need a signal menu for our other users") database and reader ✅ live, site ❌ not published yet
+## Signals (2026-12-27, Olivier: "This is for me. Implement it. But we need a signal menu for our other users") ✅ live 2026-12-28
 - Manage > Signals (`src/Signals.tsx`, catalogue in `src/signals.ts`): each workspace chooses its signals, good or strong,
   and may add its own. Nothing is assumed for a new user. Separate from Fit and Interest.
 - Read from Sales Navigator by `campaign-signals`, on the user's own lead lists (Radar's two lists, or a list added to a
@@ -93,9 +93,8 @@ Last updated: 2026-12-27
 - Effect: within the same Radar grade, the strongest signals are looked up and invited first (`signal_weight` in `plan_m2`).
 - One page per run, 20 runs a day; each signal again after 7 days. Radar's `limits_pause_until` stops it.
 - ✅ Installed 2026-12-27 with Olivier's OK: migrations 202612270020 and 202612270021 (the first live page ran into the
-  8-second limit), function `campaign-signals`, `supabase/ops/install-signals.sql`. First live pages: viewed you, follows
-  you and new job were read and marked leads. ❌ Not yet run live: promoted, past colleague, active.
-- ❌ Left: publish the site (the page is in the build, the menu is not live).
+  8-second limit), function `campaign-signals`, `supabase/ops/install-signals.sql`. Site published 2026-12-28 (3237f11).
+- The reader also waits while the LinkedIn account is paused. "Promoted" was refused at first (min 0 is not allowed): fixed 2026-12-28.
 
 ## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets

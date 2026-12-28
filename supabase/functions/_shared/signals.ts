@@ -12,8 +12,9 @@ export const FILTERS: Record<string, Record<string, unknown>> = {
   follows_you: { following_your_company: true },
   new_job: { changed_jobs: true },
   // Less than a year in the position, more than a year in the company.
+  // Unipile takes only 1, 3, 6 or 10 as min, and 1, 2, 5 or 10 as max.
   promoted: {
-    years_in_position: [{ min: 0, max: 1 }],
+    years_in_position: [{ max: 1 }],
     years_in_company: [{ min: 1, max: 2 }, { min: 3, max: 5 }, { min: 6, max: 10 }, { min: 10 }],
   },
   past_colleague: { past_colleague: true },
