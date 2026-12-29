@@ -1,6 +1,20 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-29
 
+## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
+- Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site
+  can be published at any time. Once it answers, Create campaign opens `#campaigns/new`: the user describes the campaign; `campaign-writer` (`plan-campaign`) drafts
+  the audience, a Sales Navigator search and the messages. The user corrects and approves; that creates a draft and
+  connects the search as its prospect list. Starting stays a separate step. Templates are still one click away.
+- The writer returns names only. `src/plan.ts` turns them into LinkedIn's ids (`src/salesNavigatorIds.ts`) and the
+  address; what has no id is shown as "not in the search", never guessed. Cities and states are not covered.
+- The approved description is the campaign's target (`brief.audience`): no ideal customer is needed. The value
+  proposition must still be confirmed before starting, in the app and on the server.
+- Search results carry no company name, so these messages use `{{firstName | there}}` only.
+- ❌ To switch on: Olivier adds `ANTHROPIC_API_KEY` to the function secrets, then campaign-writer and campaign-api
+  (same commit), then the site.
+- ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
+
 ## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ❌ to publish
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).
   Any https booking page; the user's own Calendly account or private Google Calendar page is refused with what to paste instead.

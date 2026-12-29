@@ -59,6 +59,8 @@ import {
   isLocal,
   supabase,
   providerAction,
+  listAction,
+  writerReady,
   campaignMessages,
   openAccess,
   invited,
@@ -99,6 +101,8 @@ import { SignalsView } from './Signals';
 import { backToOnboarding } from './LinkedInStep';
 import { RadarConnection } from './RadarConnection';
 import { Writer } from './Writer';
+import { DescribeCampaign, blankDescription, type Describing } from './DescribeCampaign';
+import { type CampaignPlan, planSteps } from './plan';
 import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
@@ -144,6 +148,8 @@ export default function App() {
     [toast, setToast] = useState(''),
     [importId, setImportId] = useState(''),
     [create, setCreate] = useState(false),
+    [describing, setDescribing] = useState<Describing | null>(null),
+    [canDescribe, setCanDescribe] = useState(false),
     [copying, setCopying] = useState<Copying | null>(null),
     [mobile, setMobile] = useState(false),
     [saving, setSaving] = useState(false),
@@ -189,6 +195,7 @@ export default function App() {
         revision.current = r.revision;
         latest.current = r.data;
         setData(r.data);
+        writerReady().then(setCanDescribe);
         // First visit: ask what is sold and to whom before anything else.
         if (backToOnboarding()) navigate('onboarding');
         else if (
@@ -336,6 +343,47 @@ export default function App() {
       startedAt: c.startedAt,
     });
     notify(`Campaign ${status.toLowerCase()}.`);
+  }
+  /** Asks what the campaign is for; the templates as long as the writer is not switched on. */
+  const newCampaign = () => (canDescribe ? navigate('campaigns/new') : setCreate(true));
+  /** The approved proposal becomes a draft, and its search the draft's prospect list. */
+  async function createDescribed(plan: CampaignPlan, search: string) {
+    const name = await numbered(plan.name);
+    if (!name) return;
+    const { clientId, senderId } = describing!;
+    const sender = data!.senders.find((s) => s.id === senderId);
+    const draft: Campaign = {
+      ...draftFrom(latest.current!, name, planSteps(plan.steps)),
+      clientId,
+      senderId,
+      timezone: sender?.timezone || 'Europe/Paris',
+      brief: {
+        icpId: '',
+        offer: plan.offer.trim(),
+        ask: plan.ask.trim(),
+        audience: plan.audience.trim(),
+        search,
+      },
+    };
+    change((d) => ({ ...d, campaigns: [...d.campaigns, draft] }));
+    setDescribing(null);
+    navigate(`campaigns/${draft.id}`);
+    try {
+      await pending.current;
+      await listAction('save', {
+        campaignId: draft.id,
+        kind: 'sales_navigator',
+        config: { url: search },
+        requestId: uid(),
+      });
+      const fresh = await loadData();
+      revision.current = fresh.revision;
+      latest.current = fresh.data;
+      setData(fresh.data);
+      notify('Draft created. The first people from your search are under Prospects.');
+    } catch (e) {
+      notify(`Draft created, but its search could not be read yet: ${(e as Error).message}`);
+    }
   }
   async function duplicate(c: Campaign) {
     const name = await numbered(`${c.name} (copy)`);
@@ -537,11 +585,20 @@ export default function App() {
                   setData(fresh.data);
                 }}
               />
+            ) : page === 'campaigns/new' ? (
+              <DescribeCampaign
+                data={data}
+                value={describing || blankDescription(data)}
+                onChange={setDescribing}
+                onTemplate={() => setCreate(true)}
+                onApprove={createDescribed}
+                beforeRequest={() => pending.current}
+              />
             ) : page === 'reports' ? (
               <Reports />
             ) : page === 'overview' ? (
               <Dashboard>
-                <Button onClick={() => setCreate(true)} primary>
+                <Button onClick={newCampaign} primary>
                   <Plus size={17} />
                   Create campaign
                 </Button>
@@ -557,7 +614,7 @@ export default function App() {
             ) : ['campaigns', 'contacts'].includes(page) ? (
               <Campaigns
                 {...contentProps}
-                onCreate={() => setCreate(true)}
+                onCreate={newCampaign}
                 onLifecycle={lifecycle}
                 onStopPeople={stopPeople}
                 onDuplicate={duplicate}
@@ -581,7 +638,7 @@ export default function App() {
                 {...contentProps}
                 workspace={workspace}
                 beforeRequest={() => pending.current}
-                onCreate={() => setCreate(true)}
+                onCreate={newCampaign}
               />
             ) : settingsTab(page) ? (
               <SettingsView {...contentProps} access={access} section={settingsTab(page)} />
