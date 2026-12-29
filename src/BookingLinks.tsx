@@ -15,12 +15,10 @@ export function BookingLinks({
   notify: (s: string) => void;
 }) {
   const saved = bookingRows(data);
-  const [added, setAdded] = useState<BookingLink[]>([]);
   const blank = () => ({ id: uid(), name: '', url: '' });
   // Nobody yet: the first line is already open.
-  const [first] = useState(blank);
-  const extra = added.filter((a) => !saved.some((s) => s.id === a.id));
-  const rows = [...saved, ...(saved.length || extra.length ? extra : [first])];
+  const [added, setAdded] = useState<BookingLink[]>(() => (saved.length ? [] : [blank()]));
+  const rows = [...saved, ...added.filter((a) => !saved.some((s) => s.id === a.id))];
   const save = (row: BookingLink) => {
     change((d) => {
       const links = d.settings.bookingLinks || [];
@@ -52,9 +50,7 @@ export function BookingLinks({
           onSave={save}
         />
       ))}
-      <Button
-        onClick={() => setAdded([...added, ...(rows.includes(first) ? [first] : []), blank()])}
-      >
+      <Button onClick={() => setAdded([...added, blank()])}>
         <Plus size={15} />
         Add another person
       </Button>
