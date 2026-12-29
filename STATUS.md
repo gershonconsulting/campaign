@@ -1,6 +1,12 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-29
 
+## Plan: free or paid (2026-12-29, Olivier: "$200 per user per month on both platforms", "for now, all the users are free") ❌ to install and publish
+- Settings > General says whether the signed-in person is free or paid (`src/PlanPanel.tsx`, `src/plan.ts`). Everybody is free. A plan blocks nothing.
+- Switching people, payment links and Stripe are in the radar repository (docs/BILLING.md), page radar.gershon.ai/admin-billing: one
+  page for both platforms, by company. A Radar administrator sees a link to it here.
+- Install: Radar's migration 202612290003 first, then 202612290020 (`campaign_my_plan`), then the site. If the site comes first the panel stays hidden.
+
 ## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ❌ to publish
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).
   Any https booking page; the user's own Calendly account or private Google Calendar page is refused with what to paste instead.
