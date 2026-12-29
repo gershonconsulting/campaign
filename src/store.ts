@@ -8,7 +8,7 @@ import type { EngineLive } from './live';
 import type { FollowUp, Level, People, Results } from './results';
 import type { CampaignMessages, PersonMessage } from './duplicate';
 import { linkedInEnabled, noAccess } from './signin';
-import type { Plan } from './plan';
+import type { Plan } from './billing';
 import { inviteToken, type Access, type Line, type Teammate, type TeamRole } from './team';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
@@ -235,6 +235,12 @@ export async function removeMaterial(id: string) {
 /** Texts proposed from the knowledge and the material. Nothing is changed or sent. */
 export const writerAction = (action: string, payload: unknown) =>
   invokeAction('campaign-writer', action, payload);
+/** Whether this member can have a campaign drafted: false without the key, or on an older writer. */
+export const writerReady = () =>
+  writerAction('ready', {}).then(
+    (r) => r?.ready === true,
+    () => false,
+  );
 /** The member's own Radar: connected or not, and how many prospects are ready. */
 export type RadarStatus = { connected: boolean; prospects: number; top: number };
 export const radarStatus = () => read<RadarStatus>('campaign_radar_status');

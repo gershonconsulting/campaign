@@ -1,6 +1,17 @@
 import { type Data, stepLabels } from '../../../src/model.ts';
 import {
+  type CampaignPlan,
+  type PlanStep,
+  FUNCTIONS,
+  HEADCOUNTS,
+  SENIORITIES,
+  isEmptySearch,
+  searchFrom,
+} from '../../../src/plan.ts';
+import { INDUSTRIES, REGIONS } from '../../../src/salesNavigatorIds.ts';
+import {
   type KnowledgeDraft,
+  audienceOf,
   briefOf,
   campaignProblem,
   knowledgeOf,
@@ -113,7 +124,7 @@ ${evidence}
     content: [
       documents(materials),
       ...known.map((s) => `<knowledge name=${JSON.stringify(s.title)}>\n${s.text}\n</knowledge>`),
-      `Target group: ${target.name}`,
+      `Target group: ${audienceOf(campaign) || target.name}`,
       brief.offer && `This campaign offers: ${brief.offer}`,
       brief.ask && `What to ask for: ${brief.ask}`,
       `Steps:\n${sequence.join('\n')}`,
@@ -133,6 +144,18 @@ ${evidence}
     }),
   };
 }
+/** A text LinkedIn accepts, where every variable is known and has a fallback. */
+function sendable(body: string, invite: boolean, allowed: string[]) {
+  const used = [...body.matchAll(/\{\{\s*([^{}|]+?)\s*(\|[^{}]*)?\}\}/g)];
+  const rest = used.reduce((t, m) => t.replace(m[0], ''), body);
+  return !(
+    !body ||
+    body.length > (invite ? 300 : 4000) ||
+    (invite && /https?:\/\/|www\./i.test(body)) ||
+    /\{\{|\}\}/.test(rest) ||
+    used.some((m) => !allowed.includes(m[1]) || !m[2]?.slice(1).trim())
+  );
+}
 /** Keeps only texts the campaign could really send. */
 export function readMessages(
   data: Data,
@@ -149,16 +172,7 @@ export function readMessages(
   const good = steps.flatMap((step) => {
     const s = proposed.find((x) => x.stepId === step.id);
     const body = s?.text?.trim() || '';
-    const used = [...body.matchAll(/\{\{\s*([^{}|]+?)\s*(\|[^{}]*)?\}\}/g)];
-    const rest = used.reduce((t, m) => t.replace(m[0], ''), body);
-    if (
-      !body ||
-      body.length > (step.type === 'invite' ? 300 : 4000) ||
-      (step.type === 'invite' && /https?:\/\/|www\./i.test(body)) ||
-      /\{\{|\}\}/.test(rest) ||
-      used.some((m) => !variables.includes(m[1]) || !m[2]?.slice(1).trim())
-    )
-      return [];
+    if (!sendable(body, step.type === 'invite', variables)) return [];
     return [
       {
         stepId: step.id,
@@ -170,4 +184,133 @@ export function readMessages(
   });
   if (!good.length) throw new WriterError('The texts were not usable. Try again.');
   return good;
+}
+
+/** Turns the user's own description into a search and a sequence, for the user to approve. */
+export function askPlan(
+  data: Data,
+  clientId: string,
+  description: string,
+  materials: Material[],
+): Ask {
+  const client = data.clients.find((c) => c.id === clientId);
+  if (!client) throw new WriterError('Unknown client.');
+  const wanted = description.trim();
+  if (wanted.length < 20) throw new WriterError('Describe the campaign in a sentence or two.');
+  if (wanted.length > 4000) throw new WriterError('Keep the description under 4,000 characters.');
+  const k = knowledgeOf(data, clientId);
+  const known = sectionsOf(k).filter((s) => statusOf(k, s) === 'ok');
+  const list = { type: 'array', items: text };
+  const oneOf = (names: Record<string, unknown>) => ({
+    type: 'array',
+    items: { type: 'string', enum: Object.keys(names) },
+  });
+  return {
+    system: `You prepare a LinkedIn campaign from its owner's description: a LinkedIn Sales Navigator people search, and the messages those people receive. The owner checks everything before anything is sent.
+The description decides who is targeted, what is offered and what is asked. The knowledge and documents only support it.
+${evidence}
+
+name: 2 to 6 words, without a number. audience: 2 to 4 plain sentences saying who these people are and what matters to them, for the owner to approve. offer and ask: one sentence each; leave empty what the description does not say.
+
+search: filters are combined with AND, values inside one filter with OR. Aim for a precise list of roughly 200 to 2,500 people.
+- Use a filter only when the description supports it. Too many filters leave nobody; a missing one brings the wrong people.
+- titles: job titles as people write them on LinkedIn, in English and in the languages of the countries targeted, at most 12. Use titles for a precise role. Use seniority and functions for a broad one. Combining titles with seniority or functions is usually too narrow.
+- excludedTitles: titles that would match but are wrong, such as assistants or interns.
+- regions and industries: exact names from the lists below. For a city or a state, use its country and name the city in notCovered.
+- headcount: every size range that fits.
+- keywords: leave empty unless the target cannot be described otherwise. Boolean operators in capitals, at most 5 terms.
+- changedJobs: true only if the description asks for people new in their job.
+- notCovered: each criterion of the description that these filters cannot express, in a few words. Never drop one silently.
+
+messages: one invitation, then 2 or 3 messages (another number if the description asks for it, at most 4). Write what a thoughtful person would type: short, concrete, about the reader's situation, one question or ask at most.
+- invitation: under ${inviteLimit} characters, no link, no pitch. Leave it empty if the description asks for an invitation without a note.
+- Every message stays under ${messageLimit} characters. days: whole days after the previous step; 0 or 1 for the first message, then 3 to 7.
+- Each follow-up adds something new. Never "just following up". Never pretend to have seen something about the reader.
+- The only variable is {{firstName | there}}, always written with a fallback. The sentence must read well with the fallback.
+- Follow the writing style if one is given. Otherwise plain words, no emoji, no em dashes, no buzzwords.
+- Language: the one the description asks for, otherwise the language of the description.
+- reason: one short sentence on why this suits these people.
+
+Regions: ${Object.keys(REGIONS).join('; ')}
+
+Industries: ${Object.keys(INDUSTRIES).join('; ')}`,
+    content: [
+      documents(materials),
+      ...known.map((s) => `<knowledge name=${JSON.stringify(s.title)}>\n${s.text}\n</knowledge>`),
+      `Company: ${client.name}`,
+      `The owner describes the campaign:\n${wanted}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    schema: object({
+      name: text,
+      audience: text,
+      offer: text,
+      ask: text,
+      search: object({
+        titles: list,
+        excludedTitles: list,
+        seniority: oneOf(SENIORITIES),
+        functions: oneOf(FUNCTIONS),
+        headcount: oneOf(HEADCOUNTS),
+        regions: list,
+        industries: list,
+        keywords: text,
+        changedJobs: { type: 'boolean' },
+        notCovered: list,
+      }),
+      invitation: object({ text, reason: text }),
+      messages: {
+        type: 'array',
+        items: object({ days: { type: 'integer' }, text, reason: text }),
+      },
+    }),
+  };
+}
+/** Checks the proposal: only real filters and texts that could be sent reach the user. */
+export function readPlan(answer: unknown): CampaignPlan {
+  const a = answer as {
+    name?: string;
+    audience?: string;
+    offer?: string;
+    ask?: string;
+    search?: Parameters<typeof searchFrom>[0];
+    invitation?: { text?: string; reason?: string };
+    messages?: { days?: number; text?: string; reason?: string }[];
+  };
+  const { search, notCovered } = searchFrom(a?.search || {}, REGIONS, INDUSTRIES);
+  if (isEmptySearch(search))
+    throw new WriterError('Say who you want to reach: their role, their country, their industry.');
+  const audience = (a.audience || '').trim().slice(0, 2000);
+  if (!audience) throw new WriterError('The campaign could not be drafted. Try again.');
+  const step = (type: PlanStep['type'], days: number, body?: string, reason?: string) => ({
+    type,
+    days,
+    text: (body || '').trim(),
+    reason: (reason || '').trim().slice(0, 300),
+  });
+  const invitation = step('invite', 0, a.invitation?.text, a.invitation?.reason);
+  // An invitation goes out without a note as well: an unusable note is left out.
+  if (!sendable(invitation.text, true, ['firstName'])) invitation.text = '';
+  const messages = (a.messages || [])
+    .slice(0, 4)
+    .map((m, i) =>
+      step(
+        'message',
+        Math.min(30, Math.max(i ? 1 : 0, Math.round(Number(m.days) || 0))),
+        m.text,
+        m.reason,
+      ),
+    )
+    .filter((m) => sendable(m.text, false, ['firstName']));
+  if (!messages.length) throw new WriterError('The texts were not usable. Try again.');
+  return {
+    name: (a.name || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'New campaign',
+    audience,
+    offer: (a.offer || '').trim().slice(0, 1000),
+    ask: (a.ask || '').trim().slice(0, 1000),
+    search,
+    notCovered,
+    steps: [invitation, ...messages],
+  };
 }

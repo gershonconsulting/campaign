@@ -2,10 +2,23 @@
 Last updated: 2026-12-29
 
 ## Plan: free or paid (2026-12-29, Olivier: "$200 per user per month on both platforms", "for now, all the users are free") ❌ to install and publish
-- Settings > General says whether the signed-in person is free or paid (`src/PlanPanel.tsx`, `src/plan.ts`). Everybody is free. A plan blocks nothing.
+- Settings > General says whether the signed-in person is free or paid (`src/PlanPanel.tsx`, `src/billing.ts`). Everybody is free. A plan blocks nothing.
 - Switching people, payment links and Stripe are in the radar repository (docs/BILLING.md), page radar.gershon.ai/admin-billing: one
   page for both platforms, by company. A Radar administrator sees a link to it here.
 - Install: Radar's migration 202612290003 first, then 202612290020 (`campaign_my_plan`), then the site. If the site comes first the panel stays hidden.
+## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
+- Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site
+  can be published at any time. Once it answers, Create campaign opens `#campaigns/new`: the user describes the campaign; `campaign-writer` (`plan-campaign`) drafts
+  the audience, a Sales Navigator search and the messages. The user corrects and approves; that creates a draft and
+  connects the search as its prospect list. Starting stays a separate step. Templates are still one click away.
+- The writer returns names only. `src/plan.ts` turns them into LinkedIn's ids (`src/salesNavigatorIds.ts`) and the
+  address; what has no id is shown as "not in the search", never guessed. Cities and states are not covered.
+- The approved description is the campaign's target (`brief.audience`): no ideal customer is needed. The value
+  proposition must still be confirmed before starting, in the app and on the server.
+- Search results carry no company name, so these messages use `{{firstName | there}}` only.
+- ❌ To switch on: Olivier adds `ANTHROPIC_API_KEY` to the function secrets, then campaign-writer and campaign-api
+  (same commit), then the site.
+- ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
 
 ## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ❌ to publish
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).

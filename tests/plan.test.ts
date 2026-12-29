@@ -1,79 +1,163 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { planText } from '../src/plan.ts';
+import { campaignProblem } from '../src/knowledge.ts';
+import { validateCampaign, type Data } from '../src/model.ts';
+import {
+  isEmptySearch,
+  planSteps,
+  salesNavigatorUrl,
+  searchFrom,
+  withoutValue,
+} from '../src/plan.ts';
+import { INDUSTRIES, REGIONS } from '../src/salesNavigatorIds.ts';
+import { compileCampaign } from '../supabase/functions/_shared/launch.ts';
+import { salesNavigatorSource } from '../supabase/functions/_shared/prospect-lists.ts';
+import { askMessages, askPlan, readPlan } from '../supabase/functions/_shared/writer.ts';
+import { demoData } from './fixtures/workspace.ts';
+import { confirmedKnowledge, writtenKnowledge } from './fixtures/knowledge.ts';
 
-test('the plan is said in one sentence', () => {
-  const base = { renews: null, ends: null, admin: false };
-  assert.match(planText({ ...base, plan: 'free' }), /nothing to pay/);
-  assert.equal(
-    planText({ ...base, plan: 'paid', renews: '2027-01-29T12:00:00Z' }),
-    '$200 a month. Renews on January 29, 2027.',
-  );
-  assert.equal(
-    planText({ ...base, plan: 'paid', ends: '2027-01-29T12:00:00Z' }),
-    'Paid until January 29, 2027, then free.',
-  );
+const answer = () => ({
+  name: ' Fake  founders ',
+  audience: 'Fake founders of software companies.',
+  offer: 'Fake review',
+  ask: 'A call',
+  search: {
+    titles: ['CEO', 'Founder & CEO', 'CEO'],
+    excludedTitles: ['Assistant'],
+    seniority: ['CXO'],
+    functions: [],
+    headcount: ['11-50', '51-200'],
+    regions: ['france', 'Lyon'],
+    industries: ['Software Development'],
+    keywords: '',
+    changedJobs: false,
+    notCovered: ['plans to sell abroad'],
+  },
+  invitation: { text: 'Hi {{firstName | there}}, fake note', reason: 'Short' },
+  messages: [
+    { days: 0, text: 'Hi {{firstName | there}}, fake one', reason: 'Opens' },
+    { days: 4, text: 'Fake two', reason: 'Adds' },
+  ],
 });
 
-test('a person reads only their own plan', { timeout: 120_000 }, async () => {
-  const { PGlite } = await import('@electric-sql/pglite');
-  const db: any = new PGlite();
-  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-  // Only the columns the function reads; the real tables come from the migrations of both apps.
-  await db.exec(`
-    create role anon; create role authenticated; create role service_role;
-    create schema auth; grant usage on schema auth to authenticated;
-    create function auth.uid() returns uuid language sql stable as
-      $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
-    create table public.users(owner_key text, is_admin boolean, status text);
-    create table public.campaign_members(user_id uuid, role text, radar_owner text);
-    create table public.campaign_team(id uuid, user_id uuid);
-    create table public.billing_users(product text, person_ref text, livemode boolean,
-      subscription_status text, period_end timestamptz, ends_at timestamptz);
-    insert into public.users values ('A',true,'active'),('B',false,'active'),('C',true,'suspended');
-    insert into public.campaign_members values ('${id(1)}','owner','A'),('${id(2)}','owner','B'),
-      ('${id(3)}','admin','A'),('${id(5)}','owner','C');
-    insert into public.campaign_team values ('${id(9)}','${id(3)}'),('${id(8)}','${id(4)}');`);
-  await db.exec(
-    await readFile(
-      new URL('../supabase/migrations/202612290020_campaign_my_plan.sql', import.meta.url),
-      'utf8',
-    ),
+test('names become the ids LinkedIn knows, and unknown ones are reported', () => {
+  const { search, notCovered } = searchFrom(answer().search, REGIONS, INDUSTRIES);
+  assert.deepEqual(
+    search.filters.find((f) => f.type === 'REGION'),
+    { type: 'REGION', values: [{ id: '105015875', text: 'France' }] },
   );
-  const plan = async (n: number | null) => {
-    await db.exec(`reset role; set test.uid='${n ? id(n) : ''}'; set role authenticated;`);
-    return (await db.query('select public.campaign_my_plan() v')).rows[0].v;
-  };
-  const row = async (ref: string, live: boolean, status: string) => {
-    await db.exec('reset role;');
-    await db.query(
-      `insert into public.billing_users values ('campaign',$1,$2,$3,'2027-01-29T12:00:00Z',null)`,
-      [ref, live, status],
-    );
-  };
-  const free = { plan: 'free', renews: null, ends: null, admin: false };
+  assert.deepEqual(notCovered, ['plans to sell abroad', 'Lyon']);
+  assert.equal(search.filters[0].values.length, 3, 'a title given twice counts once');
+});
 
-  // Nobody has a row: everybody is free. Only an active Radar administrator gets the link.
-  assert.deepEqual(await plan(1), { ...free, admin: true });
-  for (const n of [2, 3, 4, 5]) assert.deepEqual(await plan(n), free);
-  await assert.rejects(plan(null), /Sign in first/);
-  await assert.rejects(plan(7), /membership/);
+test('the address has the format Sales Navigator writes itself', () => {
+  // Worked example documented from addresses captured in Sales Navigator.
+  const url = salesNavigatorUrl({
+    keywords: '',
+    filters: [
+      {
+        type: 'INDUSTRY',
+        values: [
+          { id: '4', text: 'Software Development' },
+          { id: '104', text: 'Staffing and Recruiting', excluded: true },
+        ],
+      },
+      {
+        type: 'SENIORITY_LEVEL',
+        values: [
+          { id: '310', text: 'CXO' },
+          { id: '300', text: 'Vice President' },
+        ],
+      },
+    ],
+  });
+  assert.equal(
+    url,
+    'https://www.linkedin.com/sales/search/people?query=(filters%3AList((type%3AINDUSTRY%2Cvalues%3AList((id%3A4%2Ctext%3ASoftware%2520Development%2CselectionType%3AINCLUDED)%2C(id%3A104%2Ctext%3AStaffing%2520and%2520Recruiting%2CselectionType%3AEXCLUDED)))%2C(type%3ASENIORITY_LEVEL%2Cvalues%3AList((id%3A310%2Ctext%3ACXO%2CselectionType%3AINCLUDED)%2C(id%3A300%2Ctext%3AVice%2520President%2CselectionType%3AINCLUDED)))))&viewAllFilters=true',
+  );
+  const tricky = salesNavigatorUrl({
+    keywords: '(CMO OR "Chief") NOT Fractional',
+    filters: [{ type: 'CURRENT_TITLE', values: [{ text: 'VP, Sales & Growth (EMEA)' }] }],
+  });
+  assert.match(tricky, /keywords%3A%2528CMO%2520OR%2520%2522Chief%2522%2529%2520NOT/);
+  assert.match(tricky, /VP%252C%2520Sales%2520%2526%2520Growth%2520%2528EMEA%2529/);
+  assert.equal(salesNavigatorSource(tricky).url, tricky, 'the list service keeps it unchanged');
+});
 
-  // Paid by one person changes nothing for the others. A helper is found by their invitation.
-  await row(`team:${id(8)}`, true, 'active');
-  assert.equal((await plan(4)).plan, 'paid');
-  assert.ok((await plan(4)).renews);
-  assert.equal((await plan(3)).plan, 'free');
-  // Waiting, ended and test payments are not shown to a client.
-  await row(`team:${id(9)}`, true, 'canceled');
-  await row(`member:${id(2)}`, false, 'active');
-  await row(`member:${id(1)}`, false, 'active');
-  assert.equal((await plan(3)).plan, 'free');
-  assert.equal((await plan(2)).plan, 'free');
-  assert.equal((await plan(1)).plan, 'paid');
+test('a filter can be removed, and an empty search is never a search', () => {
+  const { search } = searchFrom(
+    { titles: ['CEO'], excludedTitles: ['Assistant'] },
+    REGIONS,
+    INDUSTRIES,
+  );
+  assert.equal(isEmptySearch(search), false);
+  const left = withoutValue(search, 'CURRENT_TITLE', search.filters[0].values[0]);
+  assert.equal(isEmptySearch(left), true, 'exclusions alone match nearly everyone');
+  assert.throws(() => readPlan({ ...answer(), search: { regions: ['Lyon'] } }), /who you want/);
+});
 
-  await assert.rejects(db.query('select * from public.billing_users'), /permission denied/);
-  await db.exec('reset role; set role anon;');
-  await assert.rejects(db.query('select public.campaign_my_plan()'), /permission denied/);
+test('only texts that could be sent are proposed', () => {
+  const plan = readPlan(answer());
+  assert.equal(plan.name, 'Fake founders');
+  assert.deepEqual(
+    plan.steps.map((s) => [s.type, s.days]),
+    [
+      ['invite', 0],
+      ['message', 0],
+      ['message', 4],
+    ],
+  );
+  const bad = answer();
+  bad.invitation.text = 'See https://example.com';
+  bad.messages[1].text = 'At {{company | your company}}';
+  const kept = readPlan(bad);
+  assert.equal(kept.steps[0].text, '', 'the invitation goes without a note');
+  assert.equal(kept.steps.length, 2, 'the search gives no company to fill in');
+  bad.messages = [];
+  assert.throws(() => readPlan(bad), /not usable/);
+});
+
+test('the writer gets the description, and only confirmed knowledge', () => {
+  const d: Data = structuredClone(demoData());
+  const client = d.clients[0].id;
+  const words = 'Reach fake founders in France about a fake review.';
+  d.knowledge = { [client]: writtenKnowledge() };
+  assert.doesNotMatch(askPlan(d, client, words, []).content, /Fake offer|Fake pains/);
+  d.knowledge = { [client]: confirmedKnowledge() };
+  const ask = askPlan(d, client, words, [{ name: 'Deck', body: 'Fake deck text' }]);
+  for (const part of [/Fake offer/, /Fake deck text/, /Reach fake founders/])
+    assert.match(ask.content, part);
+  assert.throws(() => askPlan(d, client, 'CEOs', []), /sentence or two/);
+  assert.throws(() => askPlan(d, client, 'x'.repeat(4001), []), /4,000/);
+  assert.throws(() => askPlan(d, 'other', words, []), /Unknown client/);
+});
+
+test('an approved description is the target; the offer must still be confirmed', () => {
+  const d: Data = structuredClone(demoData());
+  const c = d.campaigns[0];
+  c.status = 'Draft';
+  delete c.startedAt;
+  d.senders.forEach((s) => (s.providerId = 'acc_test'));
+  d.enrollments.filter((e) => e.campaignId === c.id).forEach((e) => (e.state = 'queued'));
+  const plan = readPlan(answer());
+  c.steps = planSteps(plan.steps);
+  c.brief = { icpId: '', offer: '', ask: '', audience: plan.audience };
+  d.knowledge = { [c.clientId]: writtenKnowledge() };
+  assert.match(campaignProblem(d, c), /Confirm the value proposition/);
+  d.knowledge = { [c.clientId]: { ...confirmedKnowledge(), icps: [] } };
+  assert.equal(campaignProblem(d, c), '');
+  assert.deepEqual(validateCampaign(c, d), []);
+  const sent = compileCampaign(d, c.id);
+  assert.deepEqual(
+    sent.steps.map((s) => [s.type, s.delay_days]),
+    [
+      ['visit', 0],
+      ['invite', 0],
+      ['message', 0],
+      ['message', 4],
+    ],
+  );
+  assert.match(askMessages(d, c.id, []).content, /Fake founders of software companies/);
+  c.brief.icpId = 'gone';
+  assert.match(campaignProblem(d, c), /ideal customer/, 'a chosen customer wins');
 });

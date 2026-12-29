@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { PLANS_PAGE, planText, type Plan } from './plan';
+import { PLANS_PAGE, planText, type Plan } from './billing';
 import { myPlan } from './store';
 import { Badge, Panel } from './ui';
 
