@@ -4055,3 +4055,21 @@ polyline.s-r {
     grid-template-columns: 1fr;
   }
 }
+.booking-links {
+  margin-top: 20px;
+}
+.booking-row {
+  border-top: 1px solid var(--border);
+  padding: 18px 0;
+  max-width: 640px;
+}
+.booking-row .field {
+  margin: 14px 0;
+}
+.booking-row .material-error {
+  margin: 0 0 14px;
+}
+.booking-used {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}

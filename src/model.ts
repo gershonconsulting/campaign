@@ -1,6 +1,7 @@
 import type { Workflow } from './workflow.ts';
 import type { ProspectList } from '../supabase/functions/_shared/prospect-lists.ts';
 import { campaignProblem, type Brief, type Knowledge } from './knowledge.ts';
+import { bookingProblem, type BookingLink } from './booking.ts';
 export type Status = 'Draft' | 'Running' | 'Paused' | 'Completed' | 'Archived';
 export type StepType =
   'visit' | 'invite' | 'acceptance' | 'wait' | 'message' | 'inmail' | 'company' | 'react' | 'end';
@@ -36,6 +37,8 @@ export type Campaign = {
   prospectLists?: ProspectList[];
   conditionalWorkflow?: Workflow;
   brief?: Brief;
+  /** Whose booking link the messages carry. Missing = the sender's own. */
+  bookingId?: string;
 };
 export type Person = {
   id: string;
@@ -111,6 +114,8 @@ export type Data = {
     killSwitch: boolean;
     /** Offer Radar as a prospect source. Workspaces saved before this choice existed use it. */
     radar?: boolean;
+    /** Where prospects book a time, per person. */
+    bookingLinks?: BookingLink[];
   };
   templates: { id: string; name: string; steps: Step[] }[];
   /** Value proposition and ICP, by client id. */
@@ -191,6 +196,7 @@ export function renderVariables(
   text: string,
   p: Partial<Person>,
   sender?: Sender,
+  bookingLink = '',
 ): { text: string; missing: string[] } {
   const values: Record<string, string> = {
     firstName: p.firstName || '',
@@ -203,6 +209,7 @@ export function renderVariables(
     country: p.country || '',
     senderFirstName: sender?.name.split(' ')[0] || '',
     senderFullName: sender?.name || '',
+    bookingLink,
   };
   const missing: string[] = [];
   return {
@@ -301,6 +308,8 @@ export function validateCampaign(c: Campaign, d: Data) {
     errors.push('Daily invitation cap must be between 1 and 40.');
   if (!c.steps.length || c.steps.at(-1)?.type !== 'end')
     errors.push('Finish the sequence with an End step.');
+  const booking = bookingProblem(d, c);
+  if (booking) errors.push(booking);
   for (const s of c.steps) {
     if (['message', 'inmail'].includes(s.type) && !s.body.trim())
       errors.push('Every message needs text.');
@@ -323,7 +332,7 @@ export function validateCampaign(c: Campaign, d: Data) {
             body,
             p,
             d.senders.find((x) => x.id === c.senderId),
-          ).missing.length
+          ).missing.some((x) => x !== 'bookingLink') // said above
         )
           errors.push('Some variables have no value. Add fallbacks in the sequence.');
       }

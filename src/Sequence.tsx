@@ -15,6 +15,7 @@ import {
   ChevronDown,
   Copy,
   Check,
+  CalendarClock,
 } from 'lucide-react';
 import {
   type Campaign,
@@ -26,6 +27,7 @@ import {
   uid,
   renderVariables,
 } from './model';
+import { BOOKING, bookingKind, campaignBooking, usesBooking } from './booking';
 import { Button, Field, Select, Panel, Badge } from './ui';
 const icons = {
   visit: Eye,
@@ -65,6 +67,7 @@ export default function Sequence({
     variant
       ? update({ variants: step!.variants.map((v, i) => (i === variant - 1 ? body : v)) })
       : update({ body });
+  const booking = campaignBooking(data, campaign);
   const person = data.people.find((p) => p.id === personId) || data.people[0];
   return (
     <>
@@ -299,10 +302,38 @@ export default function Sequence({
                       {step.type === 'invite' ? '300' : '4,000'}
                     </small>
                   </div>
-                  <Button onClick={() => setPreview(!preview)}>
-                    <Eye size={15} />
-                    Preview message
-                  </Button>
+                  <div className="row">
+                    <Button onClick={() => setPreview(!preview)}>
+                      <Eye size={15} />
+                      Preview message
+                    </Button>
+                    {step.type !== 'invite' && !usesBooking(selectedBody) && (
+                      <Button
+                        disabled={selectedBody.length + BOOKING.length + 1 > 4000}
+                        onClick={() => setBody(`${selectedBody.trimEnd()} ${BOOKING}`.trimStart())}
+                      >
+                        <CalendarClock size={15} />
+                        Add booking link
+                      </Button>
+                    )}
+                  </div>
+                  {usesBooking(selectedBody) &&
+                    (booking ? (
+                      <p className="muted booking-used">
+                        Booking link ({bookingKind(booking)}):{' '}
+                        <a href={booking} target="_blank" rel="noreferrer">
+                          {booking}
+                        </a>
+                      </p>
+                    ) : (
+                      <div className="notice" role="alert">
+                        <span>
+                          This campaign has no booking link yet, so it cannot start.{' '}
+                          <a href="#settings/linkedin">Add it in Settings</a>, then choose it in
+                          this campaign’s Settings if it is not the sender’s own.
+                        </span>
+                      </div>
+                    ))}
                   {preview && (
                     <div className="message-preview">
                       <Select
@@ -320,6 +351,7 @@ export default function Sequence({
                             selectedBody,
                             person || {},
                             data.senders.find((s) => s.id === campaign.senderId),
+                            booking,
                           ).text
                         }
                       </p>
