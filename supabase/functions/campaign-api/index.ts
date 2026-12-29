@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { createAuthLink, getAccount, isConnected, UnipileError } from '../_shared/unipile-v2.ts';
-import { compileCampaign, LaunchError } from '../_shared/launch.ts';
+import { compileCampaign, LaunchError, publicIds } from '../_shared/launch.ts';
 const origin = Deno.env.get('APP_ORIGIN') || 'https://campaign.gershon.ai';
 const cors = {
   'Access-Control-Allow-Origin': origin,
@@ -122,6 +122,17 @@ Deno.serve(async (req) => {
       });
       if (error) throw new LaunchError(error.message);
       return json({ ok: true });
+    }
+    // Blacklisted or stopped in the app: nothing more goes out, or the app says so.
+    if (action === 'stop-people') {
+      const slugs = publicIds(workspace.data, payload?.personIds);
+      const { data, error } = await db.rpc('campaign_engine_stop_people', {
+        p_workspace: workspace.id,
+        p_app_campaign: payload?.everywhere ? null : String(payload?.campaignId || ''),
+        p_slugs: slugs,
+      });
+      if (error) throw error;
+      return json({ stopped: data });
     }
     if (action === 'reply')
       return json(
