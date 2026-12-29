@@ -1,5 +1,15 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-28
+Last updated: 2026-12-29
+
+## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ❌ to publish
+- Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).
+  Any https booking page; the user's own Calendly account or private Google Calendar page is refused with what to paste instead.
+- Stored in `settings.bookingLinks` ({id, name, url}); no database change. For a connected sender the id is the sender's; one saved
+  before LinkedIn is connected is matched by name afterwards.
+- "Add booking link" in a message puts `{{bookingLink}}`. A campaign uses its sender's own link, or the one chosen in the
+  campaign's Settings (`bookingId`), never somebody else's by default. No link = the campaign does not start and says why.
+- Not in invitation notes. The link is written into the texts at the start: later changes do not reach a started campaign.
+- `campaign-api` must carry this version before the site is published. ❌ `campaign-writer` does not propose the link by itself.
 
 ## Stop buttons, blacklist, answers to invitations (2026-12-28, Karen findings 1 and 3, Olivier: "1 and 2")
 - "Blacklist & stop" (every campaign of the workspace) and "Stop sequences" (that campaign) now stop the person on the

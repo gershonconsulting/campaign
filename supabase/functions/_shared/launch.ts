@@ -5,6 +5,7 @@ import {
   stepLabels,
   validateCampaign,
 } from '../../../src/model.ts';
+import { campaignBooking } from '../../../src/booking.ts';
 import { blacklisted } from '../../../src/engine.ts';
 
 export class LaunchError extends Error {}
@@ -89,6 +90,7 @@ export function compileCampaign(data: Data, campaignId: string) {
   if (!steps.some((s) => s.type === 'message'))
     throw new LaunchError('Add at least one message to the sequence.');
 
+  const booking = campaignBooking(data, campaign);
   const people = new Map(data.people.map((p) => [p.id, p]));
   const contacts = data.enrollments
     .filter((e) => e.campaignId === campaign.id && e.state === 'queued')
@@ -99,7 +101,7 @@ export function compileCampaign(data: Data, campaignId: string) {
       if (!slug) return [];
       const overrides: Record<string, string> = {};
       for (const t of texts) {
-        const rendered = renderVariables(t.body, person, sender);
+        const rendered = renderVariables(t.body, person, sender, booking);
         if (rendered.missing.length)
           throw new LaunchError(
             `${person.firstName} ${person.lastName}: no value for ${rendered.missing[0]}. Add a fallback.`,

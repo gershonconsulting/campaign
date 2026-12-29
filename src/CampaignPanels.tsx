@@ -12,6 +12,8 @@ import {
 } from './model';
 import { isLocal, invited } from './store';
 import { Button, Badge, Avatar, Field, Select, SearchBox, Empty, Modal, Panel } from './ui';
+import { bookingLinks, senderBooking } from './booking';
+import { BookingLinks } from './BookingLinks';
 import { ConnectLinkedIn, LiveSenders, useLinkedInConnect } from './LiveEngine';
 
 export type Change = (fn: (d: Data) => Data) => void;
@@ -73,6 +75,34 @@ export function CampaignSettings({
                 ...data.senders
                   .filter((s) => s.clientId === c.clientId)
                   .map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
+          </Field>
+          <Field
+            label="Booking link"
+            hint={
+              c.startedAt
+                ? 'Messages already prepared keep the link they had when the campaign started.'
+                : 'Used where a message has the booking link. Links are added in Settings, under LinkedIn account.'
+            }
+          >
+            <Select
+              value={c.bookingId || ''}
+              onChange={(v) => patch({ bookingId: v || undefined })}
+              options={[
+                {
+                  value: '',
+                  label: senderBooking(
+                    data,
+                    data.senders.find((s) => s.id === c.senderId),
+                  )?.url
+                    ? 'The sender’s own link'
+                    : 'The sender’s own link (none yet)',
+                },
+                ...bookingLinks(data).map((b) => ({ value: b.id, label: `${b.name}: ${b.url}` })),
+                ...(c.bookingId && !bookingLinks(data).some((b) => b.id === c.bookingId)
+                  ? [{ value: c.bookingId, label: 'Removed link: choose another' }]
+                  : []),
               ]}
             />
           </Field>
@@ -408,6 +438,7 @@ export function Senders({ data, change, notify }: Props) {
           description="Connect your LinkedIn account to assign a sender to your campaign."
         />
       )}
+      <BookingLinks data={data} change={change} notify={notify} />
       {isLocal && (
         <div className="sender-grid">
           {data.senders.map((s) => (

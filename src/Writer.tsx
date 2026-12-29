@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Sparkles, Undo2 } from 'lucide-react';
 import { type Campaign, type Data, renderVariables, stepLabels } from './model';
+import { campaignBooking } from './booking';
 import { campaignProblem, targetOf } from './knowledge';
 import { isLocal, writerAction } from './store';
 import { Button, Panel } from './ui';
@@ -95,7 +96,9 @@ export function Writer({
             <strong>
               {writableSteps.indexOf(step) + 1}. {stepLabels[step.type]}
             </strong>
-            <p className="suggestion-text">{renderVariables(s.text, person, sender).text}</p>
+            <p className="suggestion-text">
+              {renderVariables(s.text, person, sender, campaignBooking(data, campaign)).text}
+            </p>
             <small>
               {s.reason}
               {s.sources.length > 0 && ` Based on: ${s.sources.join(', ')}.`}
