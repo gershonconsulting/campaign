@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { syncHistory } from '../_shared/history.ts';
+import { checkNext } from '../_shared/signals.ts';
 // Scheduler-only. Same check as the other Campaign programs: the secret lives in Vault.
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
@@ -22,9 +22,9 @@ Deno.serve(async (req) => {
     return new Response('Unauthorized', { status: 401 });
   }
   try {
-    return Response.json(await syncHistory(rpc));
+    return Response.json(await checkNext(rpc));
   } catch {
-    console.error('Campaign history sync failed');
-    return Response.json({ error: 'History sync failed' }, { status: 500 });
+    console.error('Campaign signals failed');
+    return Response.json({ error: 'Signals failed' }, { status: 500 });
   }
 });

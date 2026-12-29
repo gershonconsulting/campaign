@@ -1,3 +1,4 @@
+import { campaignBooking } from './booking.ts';
 import {
   type Data,
   type Campaign,
@@ -213,7 +214,7 @@ export function plan(d: Data, at: Date, random = Math.random): PlannedAction[] {
         (a) => a.campaignId === c.id && a.type === eventFor[step.type],
       ).length;
       const variant = previous % variants.length;
-      const rendered = renderVariables(variants[variant] || '', p, s);
+      const rendered = renderVariables(variants[variant] || '', p, s, campaignBooking(d, c));
       if (rendered.missing.length) {
         e.state = 'skipped';
         e.skipReason = 'Missing message variables';

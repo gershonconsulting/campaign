@@ -1,3 +1,6 @@
+import type { TitleRow } from './overview';
+import type { PersonaLead } from './personas';
+import type { Choices, SignalLeads, SignalsInfo } from './signals';
 import { createClient } from '@supabase/supabase-js';
 import type { Data } from './model';
 import { emptyWorkspace, migrateLocalDrafts } from './workspace';
@@ -98,10 +101,12 @@ async function read<T>(name: string, args?: Record<string, unknown>): Promise<T 
   if (error) throw error;
   return data as T;
 }
-/** Results of every campaign, including the earlier ones sent with Botdog. */
+/** Results of every campaign, including the earlier ones. */
 export const results = () => read<Results>('campaign_results');
 /** People who replied: names and links only, never what they wrote. */
 export const followUps = () => read<FollowUp[]>('campaign_followups');
+/** People of the visible campaigns by campaign and job title, for the Personas page. */
+export const personaRows = () => read<TitleRow[]>('campaign_personas');
 export const campaignPeople = (id: string, state: string, search: string, offset: number) =>
   read<People>('campaign_people', {
     p_campaign: id,
@@ -228,9 +233,37 @@ export async function removeMaterial(id: string) {
 /** Texts proposed from the knowledge and the material. Nothing is changed or sent. */
 export const writerAction = (action: string, payload: unknown) =>
   invokeAction('campaign-writer', action, payload);
+/** Whether this member can have a campaign drafted: false without the key, or on an older writer. */
+export const writerReady = () =>
+  writerAction('ready', {}).then(
+    (r) => r?.ready === true,
+    () => false,
+  );
 /** The member's own Radar: connected or not, and how many prospects are ready. */
 export type RadarStatus = { connected: boolean; prospects: number; top: number };
 export const radarStatus = () => read<RadarStatus>('campaign_radar_status');
+/** The people Sales Navigator recommends to the member, as Radar last read them: no names. */
+export type PersonaLeads = { connected: boolean; at: string | null; leads: PersonaLead[] };
+export const personaLeads = () => read<PersonaLeads>('campaign_persona_leads');
+/** The signals this workspace chose, and what was found. Local drafts keep the choice only. */
+const signalKey = 'gershon-campaign-signals-v1';
+export async function signalsInfo(): Promise<SignalsInfo> {
+  const info = await read<SignalsInfo>('campaign_signals');
+  const choices = () => JSON.parse(localStorage.getItem(signalKey) || '{}') as Choices;
+  return info || { choices: choices(), lists: 0, counts: {}, checks: {} };
+}
+export async function saveSignals(choices: Choices) {
+  if (supabase) await read('campaign_signals_save', { p_choices: choices });
+  else localStorage.setItem(signalKey, JSON.stringify(choices));
+}
+export const signalLeads = (signal: string, search: string, offset: number) =>
+  read<SignalLeads>('campaign_signal_leads', {
+    p_signal: signal,
+    p_search: search,
+    p_offset: offset,
+  });
+export const markSignal = (contact: string, signal: string, on: boolean) =>
+  read('campaign_signal_mark', { p_contact: contact, p_signal: signal, p_on: on });
 export async function memberName(): Promise<string> {
   if (!supabase) return 'You';
   const { data } = await supabase.auth.getSession();

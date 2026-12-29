@@ -2,6 +2,7 @@
  * campaign_results(), campaign_followups() and campaign_people(). */
 export type ResultCampaign = {
   id: string;
+  /** 'botdog' is only the stored name for the earlier campaigns, sent with another tool. */
   source: 'campaign' | 'botdog';
   name: string;
   status: 'draft' | 'running' | 'paused' | 'completed' | 'archived';
@@ -24,13 +25,27 @@ export type ResultCampaign = {
   hidden?: boolean;
 };
 export type Daily = { c: string; d: string; i: number; a: number; m: number; r: number };
-export type Results = { generated_at: string; campaigns: ResultCampaign[]; daily: Daily[] };
+/** People in common, per campaign and day of the invitation: invitations with a number (k), the
+ * sum (s), and how many share at least one person (w). */
+export type SharedDay = { c: string; d: string; k: number; s: number; w: number };
+export type Results = {
+  generated_at: string;
+  campaigns: ResultCampaign[];
+  daily: Daily[];
+  /** Missing until the database reports it. */
+  shared?: SharedDay[];
+};
 /** What the dashboard and the campaign list show: hidden campaigns and their numbers are left out.
  * Follow-ups are a separate list and keep everyone who replied. */
 export function visible(r: Results): Results {
   const campaigns = r.campaigns.filter((c) => !(c.hidden ?? c.source === 'botdog'));
   const ids = new Set(campaigns.map((c) => c.id));
-  return { ...r, campaigns, daily: r.daily.filter((d) => ids.has(d.c)) };
+  return {
+    ...r,
+    campaigns,
+    daily: r.daily.filter((d) => ids.has(d.c)),
+    ...(r.shared && { shared: r.shared.filter((d) => ids.has(d.c)) }),
+  };
 }
 export type FollowUp = {
   id: string;
@@ -40,8 +55,6 @@ export type FollowUp = {
   title: string;
   slug: string;
   thread: string | null;
-  /** The conversation in Botdog, for people from earlier campaigns. */
-  botdog?: string | null;
   campaign_id: string;
   campaign: string;
   at: string;
@@ -87,6 +100,8 @@ export type PersonRow = {
   connected_at: string | null;
   last_message_at: string | null;
   last_error: string | null;
+  /** People in common with the sender; null when LinkedIn did not say. */
+  shared_connections?: number | null;
 };
 export type People = {
   total: number;
@@ -103,22 +118,12 @@ export function followUpStatus(p: FollowUp, now = new Date()): 'todo' | 'older' 
 
 export const profileUrl = (slug: string) =>
   `https://www.linkedin.com/in/${encodeURIComponent(slug)}/`;
-/** The exact conversation: on LinkedIn when its thread is known, else in Botdog, else the
- * profile. LinkedIn's /messaging/compose/?recipient= opens an empty page when there is no
+/** The exact conversation: on LinkedIn when its thread is known, else the profile. LinkedIn's /messaging/compose/?recipient= opens an empty page when there is no
  * conversation yet, so it is never used. The label says where the link really goes. */
-export function conversationLink(p: {
-  thread: string | null;
-  botdog?: string | null;
-  slug: string;
-}) {
+export function conversationLink(p: { thread: string | null; slug: string }) {
   const id = /^CLASSIC_(2-[A-Za-z0-9+/_=-]+)$/.exec(p.thread || '')?.[1];
   if (id)
     return { label: 'Open conversation', url: `https://www.linkedin.com/messaging/thread/${id}/` };
-  if (/^[A-Za-z0-9_-]{10,}$/.test(p.botdog || ''))
-    return {
-      label: 'Open in Botdog',
-      url: `https://app.botdog.co/unified-inbox?chatId=${p.botdog}`,
-    };
   return { label: 'Open profile', url: profileUrl(p.slug) };
 }
 
@@ -140,6 +145,20 @@ export function sum(daily: Daily[], from = '', to = '9999', campaign = ''): Tota
     if (x.d >= from && x.d <= to && (!campaign || x.c === campaign))
       ((t.i += x.i), (t.a += x.a), (t.m += x.m), (t.r += x.r));
   return t;
+}
+
+/** People in common between two dates (inclusive), optionally for one campaign. Only invitations
+ * whose number is known count, so an unknown one never lowers the average. */
+export function inCommon(shared: SharedDay[] = [], from = '', to = '9999', campaign = '') {
+  const t = { k: 0, s: 0, w: 0 };
+  for (const x of shared)
+    if (x.d >= from && x.d <= to && (!campaign || x.c === campaign))
+      ((t.k += x.k), (t.s += x.s), (t.w += x.w));
+  return {
+    known: t.k,
+    average: t.k ? (t.s / t.k).toFixed(1) : '–',
+    withAny: rate(t.w, t.k),
+  };
 }
 
 export type Bucket = Totals & { key: string; label: string };
@@ -239,8 +258,29 @@ export function verdict(c: ResultCampaign, all: ResultCampaign[]): string {
   return `${parts.join(', ')}.${small}`;
 }
 
+/** The status to show: a running campaign whose start date is still ahead is only scheduled. */
+export const shownStatus = (c: Pick<ResultCampaign, 'status' | 'started_at'>, now = new Date()) =>
+  c.status === 'running' && c.started_at && Date.parse(c.started_at) > +now
+    ? 'scheduled'
+    : c.status;
+/** The campaigns running now, how many start later, and their success since they started.
+ * Success = replies per message sent, the same reply rate as everywhere else. */
+export function runningNow(campaigns: ResultCampaign[], now = new Date()) {
+  const list = campaigns.filter((c) => shownStatus(c, now) === 'running');
+  const messages = list.reduce((s, c) => s + c.messages, 0),
+    replies = list.reduce((s, c) => s + c.replies, 0);
+  return {
+    list,
+    scheduled: campaigns.filter((c) => shownStatus(c, now) === 'scheduled').length,
+    messages,
+    replies,
+    success: rate(replies, messages),
+  };
+}
+
 export const STATUS_LABEL: Record<string, string> = {
   draft: 'Draft',
+  scheduled: 'Scheduled',
   running: 'Running',
   paused: 'Paused',
   completed: 'Completed',

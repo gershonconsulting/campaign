@@ -22,10 +22,7 @@ Deno.serve(async (req) => {
     return new Response('Unauthorized', { status: 401 });
   }
   try {
-    const { linkedin, most } = await req.json().catch(() => ({}));
-    return Response.json(
-      await rateNext(rpc, { linkedin: linkedin !== false, most: Math.min(Number(most) || 10, 60) }),
-    );
+    return Response.json(await rateNext(rpc));
   } catch {
     console.error('Campaign rating failed');
     return Response.json({ error: 'Rating failed' }, { status: 500 });

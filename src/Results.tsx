@@ -42,10 +42,13 @@ import {
   FOLLOW_UP_DAYS,
   followUpStatus,
   hasLevel,
+  inCommon,
   LEVELS,
   profileUrl,
   rate,
   REASON_LABEL,
+  runningNow,
+  shownStatus,
   FIT_LABEL,
   STATE_LABEL,
   STATUS_LABEL,
@@ -58,6 +61,7 @@ import {
   type People,
   type ResultCampaign,
   type Results,
+  type SharedDay,
 } from './results';
 import { exportCsv } from './export';
 import Conversation from './Conversation';
@@ -161,17 +165,11 @@ export function ResultsProvider({
   );
 }
 
-const day = (v: string | null) =>
+export const day = (v: string | null) =>
   v
     ? new Date(v).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
     : '–';
 export const n = (v: number) => v.toLocaleString('en-US');
-const PERIODS = [
-  { value: '7', label: 'Last 7 days' },
-  { value: '30', label: 'Last 30 days' },
-  { value: '90', label: 'Last 90 days' },
-  { value: '365', label: 'Last 12 months' },
-];
 
 export function Gate({ children }: { children: (data: Results) => ReactNode }) {
   const { data, error } = useResults();
@@ -209,7 +207,7 @@ export function Heading({
     </div>
   );
 }
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+export function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
@@ -277,7 +275,7 @@ function Trend({ data }: { data: Bucket[] }) {
   );
 }
 
-function Steps({ rows }: { rows: [string, number, string][] }) {
+export function Steps({ rows }: { rows: [string, number, string][] }) {
   const max = Math.max(1, ...rows.map((r) => r[1]));
   return (
     <div className="funnel">
@@ -298,13 +296,15 @@ function Steps({ rows }: { rows: [string, number, string][] }) {
   );
 }
 
-function CampaignRows({
+export function CampaignRows({
   list,
+  shared,
   navigate,
   onDuplicate,
   compact = false,
 }: {
   list: ResultCampaign[];
+  shared?: SharedDay[];
   navigate: (p: string) => void;
   onDuplicate?: (c: ResultCampaign) => void;
   compact?: boolean;
@@ -318,9 +318,17 @@ function CampaignRows({
             <th>Status</th>
             {!compact && <th className="num">Contacts</th>}
             <th className="num">Invitations</th>
+            <th className="num" title="Average number of people in common, per invitation">
+              In common
+            </th>
             <th className="num">Accepted</th>
             <th className="num">Messages</th>
             <th className="num">Replies</th>
+            {compact && (
+              <th className="num" title="Replies per message sent">
+                Success rate
+              </th>
+            )}
             <th className="num">To follow up</th>
             {!compact && <th>Last activity</th>}
             {onDuplicate && (
@@ -344,15 +352,16 @@ function CampaignRows({
                   </span>
                   <span>
                     <strong title={c.name}>{c.name}</strong>
-                    <small>{c.source === 'botdog' ? 'Sent with Botdog' : c.sender}</small>
+                    <small>{c.source === 'botdog' ? 'Earlier campaign' : c.sender}</small>
                   </span>
                 </a>
               </td>
               <td>
-                <Badge>{STATUS_LABEL[c.status]}</Badge>
+                <Badge>{STATUS_LABEL[shownStatus(c)]}</Badge>
               </td>
               {!compact && <td className="num">{n(c.contacts)}</td>}
               <td className="num">{n(c.invites)}</td>
+              <td className="num">{inCommon(shared, '', '9999', c.id).average}</td>
               <td className="num">
                 {n(c.accepted)}
                 <small>{rate(c.accepted, c.invites)}</small>
@@ -360,8 +369,13 @@ function CampaignRows({
               <td className="num">{n(c.messages)}</td>
               <td className="num">
                 {n(c.replies)}
-                <small>{rate(c.replies, c.messages)}</small>
+                {!compact && <small>{rate(c.replies, c.messages)}</small>}
               </td>
+              {compact && (
+                <td className="num">
+                  <strong>{rate(c.replies, c.messages)}</strong>
+                </td>
+              )}
               <td className="num">
                 <strong className={c.todo ? 'todo' : ''}>{n(c.todo)}</strong>
               </td>
@@ -479,112 +493,14 @@ export function PeopleLinks({
   );
 }
 
-export function Dashboard({
-  navigate,
-  children,
-}: {
-  navigate: (p: string) => void;
-  children?: ReactNode;
-}) {
-  const { people, reload } = useResults();
-  const [days, setDays] = useState('30');
-  return (
-    <>
-      <Heading
-        title="Dashboard"
-        description="What your campaigns produced, and who is waiting for you."
-      >
-        <Select label="Period" value={days} onChange={setDays} options={PERIODS} />
-        <Button onClick={reload}>
-          <RefreshCw size={15} />
-          Refresh
-        </Button>
-        {children}
-      </Heading>
-      <Gate>
-        {(all) => {
-          const data = onScreen(all),
-            from = daysAgo(Number(days)),
-            to = daysAgo(1),
-            t = sum(data.daily, from, to),
-            before = sum(data.daily, daysAgo(Number(days) * 2), daysAgo(Number(days) + 1)),
-            todo = people.filter((p) => followUpStatus(p) === 'todo'),
-            running = data.campaigns.filter((c) => c.status === 'running'),
-            recent = data.campaigns.filter((c) => c.invites || c.messages).slice(0, 6);
-          return (
-            <>
-              <div className="stats-grid">
-                <Tile
-                  label="Invitations sent"
-                  value={n(t.i)}
-                  sub={`${n(before.i)} in the period before`}
-                />
-                <Tile
-                  label="Acceptance rate"
-                  value={rate(t.a, t.i)}
-                  sub={`${n(t.a)} accepted · ${rate(before.a, before.i)} before`}
-                />
-                <Tile
-                  label="Reply rate"
-                  value={rate(t.r, t.m)}
-                  sub={`${n(t.r)} replies to ${n(t.m)} messages · ${rate(before.r, before.m)} before`}
-                />
-                <a className="stat-card link" href="#inbox">
-                  <span className="stat-label">People to follow up</span>
-                  <strong className="todo">{n(todo.length)}</strong>
-                  <small>Replied in the last {FOLLOW_UP_DAYS} days</small>
-                </a>
-              </div>
-              <div className="dashboard-grid">
-                <Panel title="Activity">
-                  <Trend data={buckets(data.daily, from, to)} />
-                </Panel>
-                <Panel title="From invitation to reply">
-                  <Steps
-                    rows={[
-                      ['Invitations sent', t.i, ''],
-                      ['Accepted', t.a, rate(t.a, t.i)],
-                      ['Messages sent', t.m, ''],
-                      ['Replies', t.r, rate(t.r, t.m)],
-                    ]}
-                  />
-                </Panel>
-              </div>
-              <Panel
-                title="Latest replies to follow up"
-                action={
-                  <a className="text-btn" href="#inbox">
-                    See all {n(todo.length)}
-                  </a>
-                }
-              >
-                <PeopleLinks list={todo.slice(0, 5)} />
-                {!todo.length && (
-                  <Empty title="Nobody is waiting" description="New replies appear here." />
-                )}
-              </Panel>
-              <br />
-              <Panel className="table-panel" title="">
-                <div className="table-toolbar">
-                  <strong>Campaign results, all time</strong>
-                  <span className="muted">
-                    {running.length} running · {data.campaigns.length} in total ·{' '}
-                    <a className="text-btn" href="#campaigns">
-                      See all
-                    </a>
-                  </span>
-                </div>
-                <CampaignRows list={recent} navigate={navigate} compact />
-              </Panel>
-            </>
-          );
-        }}
-      </Gate>
-    </>
-  );
-}
+/** The same three columns in every export. */
+export const commonColumns = (t: ReturnType<typeof inCommon>) => ({
+  people_in_common_average: t.known ? t.average : '',
+  invitations_with_someone_in_common: t.known ? t.withAny : '',
+  invitations_measured: t.known,
+});
 
-const TABS = ['All', 'Running', 'Paused', 'Draft', 'Completed', 'Archived'];
+const TABS = ['All', 'Running', 'Scheduled', 'Paused', 'Draft', 'Completed', 'Archived'];
 export function CampaignResultsList({
   navigate,
   onDuplicate,
@@ -600,7 +516,7 @@ export function CampaignResultsList({
         const data = onScreen(all);
         const inTab = (t: string) =>
           data.campaigns.filter((c) =>
-            t === 'All' ? c.status !== 'archived' : c.status === t.toLowerCase(),
+            t === 'All' ? c.status !== 'archived' : shownStatus(c) === t.toLowerCase(),
           );
         const list = inTab(tab).filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
         return (
@@ -622,11 +538,12 @@ export function CampaignResultsList({
                       'campaign-results.csv',
                       list.map((c) => ({
                         campaign: c.name,
-                        sent_with: c.source === 'botdog' ? 'Botdog' : 'Campaign',
-                        status: STATUS_LABEL[c.status],
+                        sent_with: c.source === 'botdog' ? 'Another tool' : 'Campaign',
+                        status: STATUS_LABEL[shownStatus(c)],
                         started: c.started_at?.slice(0, 10),
                         contacts: c.contacts,
                         invitations: c.invites,
+                        ...commonColumns(inCommon(data.shared, '', '9999', c.id)),
                         accepted: c.accepted,
                         acceptance_rate: rate(c.accepted, c.invites),
                         messages: c.messages,
@@ -642,7 +559,12 @@ export function CampaignResultsList({
                 </Button>
               </div>
               {list.length ? (
-                <CampaignRows list={list} navigate={navigate} onDuplicate={onDuplicate} />
+                <CampaignRows
+                  list={list}
+                  shared={data.shared}
+                  navigate={navigate}
+                  onDuplicate={onDuplicate}
+                />
               ) : (
                 <Empty title="No campaigns here" description="Try another tab or search." />
               )}
@@ -687,7 +609,7 @@ function Messages({ id }: { id: string }) {
       )}
       {!data && !error && <p className="muted">Loading messages…</p>}
       {data && !data.steps && (
-        <Empty title="Messages not read yet" description="They are copied from Botdog shortly." />
+        <Empty title="No messages" description="They were not kept for this campaign." />
       )}
       {data?.steps && !steps.length && (
         <Empty title="No messages" description="This campaign has no sequence." />
@@ -790,7 +712,8 @@ export function CampaignResults({
           replied = people.filter((p) => p.campaign_id === id),
           visible = replied.filter((p) => show === 'all' || followUpStatus(p) === show),
           count = (s: string) => replied.filter((p) => followUpStatus(p) === s).length,
-          todo = count('todo');
+          todo = count('todo'),
+          common = inCommon(data.shared, '', '9999', id);
         return (
           <>
             <a className="text-btn back-link" href="#campaigns">
@@ -800,10 +723,10 @@ export function CampaignResults({
               <div>
                 <h1>{c.name}</h1>
                 <p>
-                  <Badge>{STATUS_LABEL[c.status]}</Badge>{' '}
+                  <Badge>{STATUS_LABEL[shownStatus(c)]}</Badge>{' '}
                   {c.source === 'botdog'
-                    ? `Sent with Botdog · created ${day(c.started_at)} · numbers read ${c.synced_at ? new Date(c.synced_at).toLocaleString() : 'soon'}`
-                    : `${c.sender || 'No sender'} · ${c.started_at ? `started ${day(c.started_at)}` : 'not started'}`}
+                    ? `Earlier campaign · created ${day(c.started_at)} · final numbers from ${day(c.synced_at)}`
+                    : `${c.sender || 'No sender'} · ${c.started_at ? `${shownStatus(c) === 'scheduled' ? 'starts' : 'started'} ${day(c.started_at)}` : 'not started'}`}
                 </p>
               </div>
               <div className="row">
@@ -837,6 +760,13 @@ export function CampaignResults({
               />
               <Tile label="People to follow up" value={n(todo)} sub={`${replied.length} replied`} />
             </div>
+            {c.invites > 0 && (
+              <p className="verdict">
+                {common.known
+                  ? `People in common: ${common.average} per invitation on average, and ${common.withAny} of invitations went to someone who shares at least one. Known for ${n(common.known)} of ${n(c.invites)} invitations.`
+                  : 'People in common: not recorded for the invitations of this campaign.'}
+              </p>
+            )}
             <Messages id={id} />
             <br />
             <div className="dashboard-grid">
@@ -951,6 +881,7 @@ function Everyone({ id }: { id: string }) {
                 <th>Person</th>
                 <th>Stage</th>
                 <th>Invited</th>
+                <th className="num">In common</th>
                 <th>Connected</th>
                 <th>Last message</th>
                 <th>Messages</th>
@@ -972,6 +903,7 @@ function Everyone({ id }: { id: string }) {
                       {p.last_error && <small>{p.last_error}</small>}
                     </td>
                     <td>{day(p.invite_sent_at)}</td>
+                    <td className="num">{p.shared_connections ?? '–'}</td>
                     <td>{day(p.connected_at)}</td>
                     <td>{day(p.last_message_at)}</td>
                     <td>
@@ -1000,7 +932,7 @@ function Everyone({ id }: { id: string }) {
                   </tr>
                   {open === p.id && (
                     <tr>
-                      <td colSpan={7}>
+                      <td colSpan={8}>
                         <PersonMessages id={p.id} />
                       </td>
                     </tr>
@@ -1009,7 +941,7 @@ function Everyone({ id }: { id: string }) {
               ))}
               {data && !data.rows.length && (
                 <tr>
-                  <td colSpan={7}>Nobody matches.</td>
+                  <td colSpan={8}>Nobody matches.</td>
                 </tr>
               )}
             </tbody>

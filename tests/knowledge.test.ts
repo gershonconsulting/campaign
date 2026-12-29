@@ -166,12 +166,14 @@ async function database() {
     create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.member')::uuid $$;
     grant usage on schema auth to authenticated;
     create table public.users(email text,owner_key text);
-    create table public.targets(owner_key text,grade text,selected boolean);`);
+    create table public.targets(owner_key text,grade text,selected boolean);
+    create table public.config(owner_key text,key text,value text);`);
   for (const m of [
     '202611230001_campaign_workspace',
     '202612260001_campaign_save_fix',
     '202612260002_campaign_materials',
     '202612260003_campaign_radar_status',
+    '202612270001_campaign_persona_leads',
   ])
     await db.exec(await readFile(`supabase/migrations/${m}.sql`, 'utf8'));
   await db.exec(`alter table campaign_members add column radar_owner text;
@@ -241,4 +243,29 @@ test('Radar is connected by the administrator or a verified email, never by a gu
     `reset role; update campaign_members set radar_owner='r2' where user_id='${other}'; set role authenticated`,
   );
   assert.deepEqual(await status(), { connected: true, prospects: 1, top: 1 });
+});
+
+test('recommended leads reach only their own member, without names', async () => {
+  const { db, as } = await database();
+  const read = async () => (await db.query<any>('select campaign_persona_leads() s')).rows[0].s;
+  const lead = { title: 'CEO', industry: 'Insurance', size: '11-50', geo: 'France' };
+  const saved = (l: object) => JSON.stringify({ at: '2026-12-20T00:00:00Z', leads: [l] });
+  await db.exec('reset role');
+  await db.query(
+    `insert into config values('r1','recommended_leads',$1),('r2','recommended_leads','not json')`,
+    [saved({ ...lead, name: 'Fake Person', company: 'Fake Co', urn: 'x' })],
+  );
+  await db.exec(`insert into public.users values('one@example.com','r1'),('two@example.com','r2');
+    set role authenticated`);
+  assert.deepEqual(await read(), { connected: true, at: '2026-12-20T00:00:00Z', leads: [lead] });
+  await as(other);
+  assert.deepEqual(await read(), { connected: false, at: null, leads: [] }, 'email not verified');
+  await db.exec(
+    `reset role; update campaign_members set radar_owner='r2' where user_id='${other}'; set role authenticated`,
+  );
+  assert.deepEqual(await read(), { connected: true, at: null, leads: [] }, 'unreadable is empty');
+  await as('00000000-0000-4000-8000-000000000009');
+  await assert.rejects(read(), /No Campaign workspace membership/);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(read(), /permission denied/);
 });

@@ -1,8 +1,9 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-26
+Last updated: 2026-12-29
 
-## Campaigns from a description (2026-12-26, asked by Olivier) ✅ built and tested, ❌ not live
-- Create campaign opens `#campaigns/new`: the user describes the campaign; `campaign-writer` (`plan-campaign`) drafts
+## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
+- Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site
+  can be published at any time. Once it answers, Create campaign opens `#campaigns/new`: the user describes the campaign; `campaign-writer` (`plan-campaign`) drafts
   the audience, a Sales Navigator search and the messages. The user corrects and approves; that creates a draft and
   connects the search as its prospect list. Starting stays a separate step. Templates are still one click away.
 - The writer returns names only. `src/plan.ts` turns them into LinkedIn's ids (`src/salesNavigatorIds.ts`) and the
@@ -10,8 +11,57 @@ Last updated: 2026-12-26
 - The approved description is the campaign's target (`brief.audience`): no ideal customer is needed. The value
   proposition must still be confirmed before starting, in the app and on the server.
 - Search results carry no company name, so these messages use `{{firstName | there}}` only.
-- ❌ To install: campaign-writer and campaign-api (same commit), then the site.
+- ❌ To switch on: Olivier adds `ANTHROPIC_API_KEY` to the function secrets, then campaign-writer and campaign-api
+  (same commit), then the site.
 - ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
+
+## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ❌ to publish
+- Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).
+  Any https booking page; the user's own Calendly account or private Google Calendar page is refused with what to paste instead.
+- Stored in `settings.bookingLinks` ({id, name, url}); no database change. For a connected sender the id is the sender's; one saved
+  before LinkedIn is connected is matched by name afterwards.
+- "Add booking link" in a message puts `{{bookingLink}}`. A campaign uses its sender's own link, or the one chosen in the
+  campaign's Settings (`bookingId`), never somebody else's by default. No link = the campaign does not start and says why.
+- Not in invitation notes. The link is written into the texts at the start: later changes do not reach a started campaign.
+- `campaign-api` must carry this version before the site is published. ❌ `campaign-writer` does not propose the link by itself.
+
+## Stop buttons, blacklist, answers to invitations (2026-12-28, Karen findings 1 and 3, Olivier: "1 and 2")
+- "Blacklist & stop" (every campaign of the workspace) and "Stop sequences" (that campaign) now stop the person on the
+  sending engine first (`stop-people` in campaign-api, `campaign_engine_stop_people`). If that fails the app says nobody was stopped.
+- The Radar feed leaves out blacklisted people and people not ticked in Radar; queued people who get unticked are held, and
+  released when ticked again. Holds made by anyone else are never touched.
+- Answers from people who accepted an invitation and were never messaged (invitation-only campaigns) are looked for:
+  `connected` in `campaign_engine_watch`. Same number of LinkedIn reads as before (one quiet conversation per run).
+- Migration 202612290001; tests/stop-people.test.ts.
+- ❌ Text and delay edits after a campaign started still do not reach the engine (Karen finding 2).
+
+## Dashboard, Summary, Growth, Personas (2026-12-28, Olivier: number of running campaigns and their success rate; "Use the same format for the dashboard, the summary, the growth and the personas as Radar") ❌ to install and publish
+- Four pages under Overview (`src/Overview.tsx`, numbers in `src/overview.ts`), in the layout of Radar's pages, with visible campaigns only. The fit ring and the follow-ups use everyone who replied.
+- Success rate = replies per message sent, the same as "Reply rate" elsewhere. Numbers from before a campaign moved into Campaign are not in it.
+- A running campaign whose start date is ahead shows as "Scheduled" on every screen (`shownStatus` in `src/results.ts`). Display only: the database still says running.
+- Personas = job titles grouped by role (`roleOf`, Radar's rules). No verdict below 20 messages. Campaign has no industry, company size or country per person, so those rows of Radar's page are not there.
+- Install: migration 202612280020 (function `campaign_personas`; acceptances count only when Campaign sent the invitation), then the site.
+
+## People in common (2026-12-27, Olivier: "we need to know how many people they have in common") ❌ see install line
+- The number comes with the profile already read before each invitation: no extra LinkedIn request.
+- Kept in `campaign_contacts.shared_connections`; null = LinkedIn did not say, never shown as 0.
+- Shown per person, per campaign, in Reports and in the exports, always with how many invitations are known.
+- Install: migration 202612270010, then `campaign-worker`, then the site. ✅ Checked
+  2026-12-27 on one real profile: `shared_relations_count` is at the top level of the answer (undocumented for profiles).
+- Invitations sent, or people already read, before the install have no number. Do not reopen profiles for it.
+
+## No connection to Botdog (2026-12-28, Olivier: "remove all connections to Botdog, this is an independent platform")
+- Campaign reads and writes nothing in Botdog: function `campaign-history`, its cron job and its database functions
+  are gone (migration 202612280010), no screen names or links to it. Radar stays the prospect source; KYC is not used.
+- Kept: the saved history (33 earlier campaigns, who replied, their sequences) in `history_*`. It no longer changes.
+  `source = 'botdog'` there is only a stored value; the screens say "Earlier campaign".
+- Replies from earlier campaigns open the LinkedIn conversation, else the profile. The rating run finds missing
+  conversations on LinkedIn, at most 30 people a day.
+- Botdog 34 and 27 fully paused 2026-12-28. Campaigns "34 - …" and "27 - …" continue their people (Olivier's choice),
+  like Radar Prospects did: `wait_until` = sent + 180 days for open invitations.
+- Radar still holds its own Botdog key, columns and inactive push job. Its feed must keep skipping people with
+  `botdog_pushed` set, or they would be contacted twice.
+- Older notes below that mention Botdog syncs or links describe the past.
 
 ## Own campaigns only (2026-12-25, Olivier: "let's build our own campaigns")
 - `hidden` on campaigns (default no) and history_campaigns (default yes) keeps a campaign off the dashboard and
@@ -44,7 +94,7 @@ Last updated: 2026-12-26
 - Rules (Olivier, 2026-12-25): "Interest is based on the response we get from the prospect", "Fit is based on the match between the ICP and the profile".
 - Fit today: Gershon's ICP in Radar (Radar's grade, else the job title); none for campaigns Radar does not feed. The screen shows the source.
 - ❌ Fit against the campaign's own target: needs the ideal customers in Knowledge and `ANTHROPIC_API_KEY`.
-- Interest is read in Botdog when the reply is unread and nothing was sent since, else on LinkedIn.
+- Interest is read on LinkedIn only (Botdog no longer read since 2026-12-28).
 - ✅ No message text stored; the reason is one word from a fixed list. A rating set by hand always wins.
 - Last 30 days only; older replies get Fit only. At most 30 people a day (its share of Unipile's 100 a day),
   starting 2026-12-26 10:10 AM New York: 2 of about 50 were rated before the daily limit was reached.
@@ -62,7 +112,7 @@ Last updated: 2026-12-26
 - Unipile allows 100 requests a day per account for EACH kind of request (seen live 2026-12-25: "Retry
   in 22 hours"). The reply check used them up. It now runs every 30 minutes and reads only conversations
   that moved, plus one quiet one per run at most weekly (202612260005). New jobs must stay well under 100.
-- ❌ Reading a real conversation on the live site: refused until 2026-12-26 about 9:57 AM New York.
+- ✅ Read on the live site 2026-12-26: one campaign person and one Botdog person, sides and times right.
 
 ## Knowledge, material, messages, onboarding (2026-12-25, PR #28) ✅ installed with Olivier's OK, site published from the merge commit
 - ✅ Knowledge page on the model of Publish (formerly in Social): value proposition, ideal customers,
@@ -79,6 +129,26 @@ Last updated: 2026-12-26
 - ✅ Migrations 202612260002 and 003 installed 2026-12-25; functions campaign-api and campaign-writer pinned to the merge commit.
 - ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
 - ❌ The writer has only been tested with simulated answers, not against the real Claude API.
+
+## Suggested ideal customers (2026-12-27, Olivier: "The persona feature from radar should be used also here")
+- ✅ Live 2026-12-27 with Olivier's OK (PR #45, dcfa9e4): migration 202612270001 and the site. No LinkedIn call, no AI.
+- "Who do you sell to?" and Knowledge propose customers from Sales Navigator's Recommended Leads, which Radar's
+  extension reads. Same groups as Radar's Personas page (`src/personas.ts` follows `functions/api/personas.js`).
+- `campaign_persona_leads()` returns title, industry, size and place only, and only the member's own.
+- "Add" creates an ideal customer to complete and confirm; nothing existing is replaced.
+- Needs Radar: without it the panel offers to connect it. Reading the leads through Unipile is not built.
+
+## Signals (2026-12-27, Olivier: "This is for me. Implement it. But we need a signal menu for our other users") ✅ live 2026-12-28
+- Manage > Signals (`src/Signals.tsx`, catalogue in `src/signals.ts`): each workspace chooses its signals, good or strong,
+  and may add its own. Nothing is assumed for a new user. Separate from Fit and Interest.
+- Read from Sales Navigator by `campaign-signals`, on the user's own lead lists (Radar's two lists, or a list added to a
+  campaign): new job, promoted, viewed you, follows you, past colleague, active. Shared connection comes from Radar.
+- Marked by hand: reacted to posts, company growth, funding, new leader, and the three US signals.
+- Effect: within the same Radar grade, the strongest signals are looked up and invited first (`signal_weight` in `plan_m2`).
+- One page per run, 20 runs a day; each signal again after 7 days. Radar's `limits_pause_until` stops it.
+- ✅ Installed 2026-12-27 with Olivier's OK: migrations 202612270020 and 202612270021 (the first live page ran into the
+  8-second limit), function `campaign-signals`, `supabase/ops/install-signals.sql`. Site published 2026-12-28 (3237f11).
+- The reader also waits while the LinkedIn account is paused. "Promoted" was refused at first (min 0 is not allowed): fixed 2026-12-28.
 
 ## Settings clean-up (2026-12-25, asked by Olivier) ✅ live (0fc26b7, PR #31)
 - ✅ Settings has two sections: General and Reports. Integrations (Supabase, Unipile), Clients, Snippets
@@ -171,6 +241,10 @@ Last updated: 2026-12-26
 - ✅ Reply check before message 1 too (migration 202612260012, campaign-worker, installed 2026-12-25 with
   Olivier's OK): looks for a conversation, reads it only when one exists, and holds the message if the
   person wrote since our invitation. If LinkedIn can't be checked, the message waits.
+- ✅ LinkedIn's invitation limit holds invitations only (migration 202612280001, installed 2026-12-28 with
+  Olivier's OK): 24 hours, then one try; people keep their place, messages go on. Two refusals in a row
+  within 24 hours still pause the account. Invitations are held until Wednesday 12-30, 8:30 AM
+  (`sender_accounts.invites_hold_until`). Daily limit 25 since 2026-12-25 (Olivier).
 - LinkedIn's weekly invitation limit: Botdog went to 0 invitations on 12-04, 12-10 and 12-17 after
   120 to 180 in the week, and Campaign's two refusals were on 12-17. "34 - CC03" sends about 30 a day.
 - Engine waits are whole days: Botdog's "2 hours" before message 1 is "at once" here.

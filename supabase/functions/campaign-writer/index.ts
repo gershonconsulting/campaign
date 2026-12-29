@@ -74,6 +74,8 @@ Deno.serve(async (req) => {
     if (!apiKey) return json({ error: 'Writing from your material is not switched on yet.' }, 503);
 
     const { action, payload } = await req.json();
+    // Asked before offering to draft a campaign: this version is installed and has its key.
+    if (action === 'ready') return json({ ready: true });
     if (!['draft-knowledge', 'write-messages', 'plan-campaign'].includes(action))
       return json({ error: 'Unknown action' }, 400);
     const { data: workspace, error: wError } = await db
