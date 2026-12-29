@@ -266,6 +266,18 @@ test('signals in the database', { timeout: 180_000 }, async (t) => {
     );
   });
 
+  await t.test('year ranges use only the numbers Unipile accepts', () => {
+    const ranges = Object.values(FILTERS)
+      .flatMap((filter) => Object.values(filter))
+      .filter(Array.isArray)
+      .flat() as { min?: number; max?: number }[];
+    assert.ok(ranges.length);
+    for (const { min, max } of ranges) {
+      assert.ok(min === undefined || [1, 3, 6, 10].includes(min), `min ${min}`);
+      assert.ok(max === undefined || [1, 2, 5, 10].includes(max), `max ${max}`);
+    }
+  });
+
   await t.test('the installation gives Olivier every signal on the list', async () => {
     const sql = await readFile(
       new URL('../supabase/ops/install-signals.sql', import.meta.url),
