@@ -9,6 +9,29 @@ import { blacklisted } from '../../../src/engine.ts';
 
 export class LaunchError extends Error {}
 
+/** linkedin.com/in/<this>, as the sending engine stores it; null when it cannot be read. */
+function publicId(linkedinUrl: string): string | null {
+  const slug = normalizeUrl(linkedinUrl)?.split('/in/')[1];
+  if (!slug) return null;
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return null;
+  }
+}
+
+/** The people of this workspace picked in the app, for the engine to stop. All of them or none. */
+export function publicIds(data: Data, personIds: unknown): string[] {
+  if (!Array.isArray(personIds) || !personIds.length || personIds.length > 5000)
+    throw new LaunchError('Select at least one prospect.');
+  const people = new Map(data.people.map((p) => [p.id, p]));
+  return [...new Set(personIds)].map((id) => {
+    const slug = publicId(people.get(id)?.linkedinUrl || '');
+    if (!slug) throw new LaunchError('A selected prospect could not be found. Reload the page.');
+    return slug;
+  });
+}
+
 /**
  * A draft from the app -> what the sending engine runs. Every contact's text is
  * rendered here, so what is stored is exactly what will be sent. Anything the
@@ -72,14 +95,8 @@ export function compileCampaign(data: Data, campaignId: string) {
     .flatMap((e) => {
       const person = people.get(e.personId);
       if (!person || blacklisted(data, person, campaign)) return [];
-      const url = normalizeUrl(person.linkedinUrl);
-      if (!url) return [];
-      let slug = url.split('/in/')[1];
-      try {
-        slug = decodeURIComponent(slug);
-      } catch {
-        return [];
-      }
+      const slug = publicId(person.linkedinUrl);
+      if (!slug) return [];
       const overrides: Record<string, string> = {};
       for (const t of texts) {
         const rendered = renderVariables(t.body, person, sender);

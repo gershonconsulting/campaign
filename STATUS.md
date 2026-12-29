@@ -1,6 +1,16 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-28
 
+## Stop buttons, blacklist, answers to invitations (2026-12-28, Karen findings 1 and 3, Olivier: "1 and 2")
+- "Blacklist & stop" (every campaign of the workspace) and "Stop sequences" (that campaign) now stop the person on the
+  sending engine first (`stop-people` in campaign-api, `campaign_engine_stop_people`). If that fails the app says nobody was stopped.
+- The Radar feed leaves out blacklisted people and people not ticked in Radar; queued people who get unticked are held, and
+  released when ticked again. Holds made by anyone else are never touched.
+- Answers from people who accepted an invitation and were never messaged (invitation-only campaigns) are looked for:
+  `connected` in `campaign_engine_watch`. Same number of LinkedIn reads as before (one quiet conversation per run).
+- Migration 202612290001; tests/stop-people.test.ts.
+- ❌ Text and delay edits after a campaign started still do not reach the engine (Karen finding 2).
+
 ## Dashboard, Summary, Growth, Personas (2026-12-28, Olivier: number of running campaigns and their success rate; "Use the same format for the dashboard, the summary, the growth and the personas as Radar") ❌ to install and publish
 - Four pages under Overview (`src/Overview.tsx`, numbers in `src/overview.ts`), in the layout of Radar's pages, with visible campaigns only. The fit ring and the follow-ups use everyone who replied.
 - Success rate = replies per message sent, the same as "Reply rate" elsewhere. Numbers from before a campaign moved into Campaign are not in it.

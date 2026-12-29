@@ -1,10 +1,18 @@
-import { getAccount, listChats, listMessages, listRelations, UnipileError } from './unipile-v2.ts';
+import {
+  findChatId,
+  getAccount,
+  listChats,
+  listMessages,
+  listRelations,
+  UnipileError,
+} from './unipile-v2.ts';
 
 type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 type Messaged = {
   id: string;
   provider_id: string;
-  chat_id: string;
+  /** Missing for someone who connected and was never messaged by us. */
+  chat_id?: string;
   since: string;
   checked: string | null;
 };
@@ -64,12 +72,13 @@ export async function reconcile(rpc: Rpc) {
     }
 
     const check = async (c: Messaged) => {
-      const page = await listMessages(account, c.chat_id);
+      const chat = c.chat_id || chatOf(c)?.id || (await findChatId(account, c.provider_id));
+      const page = chat ? await listMessages(account, chat) : { data: [] };
       const reply = firstReply(page.data as Message[], c.since);
       if (reply) {
         await rpc('campaign_engine_reply', {
           p_contact: c.id,
-          p_chat: c.chat_id,
+          p_chat: chat,
           p_message: reply.id,
           p_at: reply.timestamp,
         });
@@ -78,13 +87,17 @@ export async function reconcile(rpc: Rpc) {
       await rpc('campaign_engine_checked', { p_contacts: [c.id] });
       checked++;
     };
-    const messaged = watch.messaged as Messaged[];
+    // People who accepted an invitation and were never messaged come first: only this
+    // check can see that they wrote back.
+    const messaged = [...(watch.connected || []), ...watch.messaged] as Messaged[];
     // Conversations that moved recently, straight from the inbox.
     const chats = (await listChats(account)).data as {
       id: string;
       user_id?: string;
       last_message_timestamp?: string;
     }[];
+    const chatOf = (c: Messaged) =>
+      chats.find((x) => (c.chat_id && x.id === c.chat_id) || x.user_id === c.provider_id);
     const moved = messaged.filter((c) =>
       chats.some(
         (x) =>

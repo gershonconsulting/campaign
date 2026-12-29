@@ -86,3 +86,27 @@ Deno.test('a full rate window ends the run quietly', async () => {
   );
   assert(result.checked === 0);
 });
+Deno.test('an answer to an invitation is found without any message from us', async () => {
+  const connected = [
+    { id: 'c5', provider_id: 'P5', since: '2026-12-20T10:00:00Z', checked: null },
+    { id: 'c6', provider_id: 'P6', since: '2026-12-20T10:00:00Z', checked: null },
+  ];
+  const provider = (path: string) => {
+    if (path.endsWith('/chats'))
+      return Response.json({
+        data: [{ id: 'chat5', user_id: 'P5', last_message_timestamp: '2026-12-22T10:00:00Z' }],
+      });
+    if (path.endsWith('/users/P6/chat')) return Response.json({}, { status: 404 });
+    if (path.includes('chat5'))
+      return Response.json({
+        data: [{ id: 'r5', is_sender: false, timestamp: '2026-12-22T10:00:00Z' }],
+      });
+    return ok(path);
+  };
+  const { result, calls } = await run({ ...watch, messaged: [], connected }, provider);
+  assert(result.replies === 1 && result.checked === 2);
+  const reply = calls.find((c) => c.name === 'campaign_engine_reply')!;
+  assert(reply.args.p_contact === 'c5' && reply.args.p_chat === 'chat5');
+  // No conversation yet: checked, nothing recorded.
+  assert(calls.at(-1)!.args.p_contacts[0] === 'c6');
+});
