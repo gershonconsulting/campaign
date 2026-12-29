@@ -1,3 +1,3 @@
 Build artifacts for Cloudflare Pages direct upload (gershon-campaign). Not source.
 
-Current zip: built 2026-12-28 from codex/campaign-operator-preview @ a7cdea69e72770b4ad86cf6afe578dc8cb278521 (PR #51).
+Current zip: built 2026-12-29 from codex/campaign-operator-preview @ d0f82d078c37f06ba2ca0303ab51c622b6a2fbbc (PR #53).
