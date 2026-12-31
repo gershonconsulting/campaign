@@ -1,5 +1,5 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-29
+Last updated: 2026-12-31
 
 ## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
 - Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site
@@ -15,7 +15,7 @@ Last updated: 2026-12-29
   (same commit), then the site.
 - ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
 
-## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ❌ to publish
+## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ✅ published 2026-12-31
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).
   Any https booking page; the user's own Calendly account or private Google Calendar page is refused with what to paste instead.
 - Stored in `settings.bookingLinks` ({id, name, url}); no database change. For a connected sender the id is the sender's; one saved
@@ -33,6 +33,7 @@ Last updated: 2026-12-29
 - Answers from people who accepted an invitation and were never messaged (invitation-only campaigns) are looked for:
   `connected` in `campaign_engine_watch`. Same number of LinkedIn reads as before (one quiet conversation per run).
 - Migration 202612290001; tests/stop-people.test.ts.
+- ✅ Migration, campaign-reconcile and campaign-api installed 2026-12-28. ✅ Site published 2026-12-31 from d0f82d0 (PR #53, zip on deploy/build). ❌ Not clicked on a real person yet.
 - ❌ Text and delay edits after a campaign started still do not reach the engine (Karen finding 2).
 
 ## Dashboard, Summary, Growth, Personas (2026-12-28, Olivier: number of running campaigns and their success rate; "Use the same format for the dashboard, the summary, the growth and the personas as Radar") ❌ to install and publish
