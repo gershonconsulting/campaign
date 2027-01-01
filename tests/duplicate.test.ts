@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { appVariables, delay, draftFrom, editableSteps } from '../src/duplicate.ts';
+import { appVariables, delay, draftFrom, editableSteps, personalSteps } from '../src/duplicate.ts';
 import { validateCampaign } from '../src/model.ts';
 import { compileCampaign } from '../supabase/functions/_shared/launch.ts';
 import { confirmedKnowledge } from './fixtures/knowledge.ts';
@@ -199,4 +199,37 @@ test('a duplicated draft is really saved', { timeout: 120_000 }, async () => {
   await save();
   const saved = (await db.query('select data from public.campaign_workspaces')).rows[0].data;
   assert.equal(saved.campaigns[0].name, 'Copy');
+});
+
+test('the campaign page shows the text each person really gets', () => {
+  const general = [
+    { type: 'visit', hours: 0, text: '' },
+    { type: 'invite', hours: 0, text: '' },
+    { type: 'message', hours: 24, text: 'Hi {{first_name}}' },
+    { type: 'message', hours: 72, text: 'General follow-up' },
+  ] as const;
+  const shown = personalSteps(
+    general.map((s) => ({ ...s })),
+    [
+      { type: 'invite', hours: 0, text: 'Note for Ana', sent_at: '2027-01-01T14:00:00Z' },
+      {
+        type: 'message',
+        hours: 24,
+        text: 'Bonne année Ana',
+        sent_at: null,
+        position: 2,
+        editable: true,
+      },
+    ],
+  );
+  assert.deepEqual([shown[2].position, shown[2].editable], [2, true]);
+  assert.deepEqual(
+    shown.map((s) => [s.text, s.sent_at]),
+    [
+      ['', undefined],
+      ['Note for Ana', '2027-01-01T14:00:00Z'],
+      ['Bonne année Ana', null],
+      ['General follow-up', undefined],
+    ],
+  );
 });
