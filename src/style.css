@@ -5,6 +5,17 @@
   font-synthesis: none;
   --red: #fe1b04;
   --red-dark: #d11200;
+  /* Targets and maximums, the same on every page: ok, almost ok, not good (src/tone.ts).
+     The plain ones are for text, -fill for bars and -soft for backgrounds. */
+  --good: #15803d;
+  --good-fill: #16a34a;
+  --good-soft: #ecf8ef;
+  --near: #b45309;
+  --near-fill: #f59e0b;
+  --near-soft: #fff7e6;
+  --bad: #b91c1c;
+  --bad-fill: #dc2626;
+  --bad-soft: #fef2f2;
   --red-light: #fff5f5;
   --border: #e5e7eb;
   --muted: #6e6e73;
