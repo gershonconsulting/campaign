@@ -1,14 +1,15 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
-## Invitations: used and maximum (2027-01-01, Olivier: "show % of max possibilities. How many invitations can we do per day per week per month based on the profile, and how many we did for the period") ❌ to install and publish
-- Dashboard: today, last 7 and last 30 days per LinkedIn account (`src/InviteUsage.tsx`, rules in `src/inviteUsage.ts`). Same figures per
-  account on the Admin page. Counts only what Campaign sent (`sender_daily_counters`); no LinkedIn call.
-- Maximums are estimates, LinkedIn publishes none: Sales Navigator or Recruiter 40 a day, 200 a week; Premium or Free 20 and 100.
-  A month is four weeks: no monthly limit is known. Rolling days, like LinkedIn's week.
-- Subscription: what the user picked on the Dashboard (`settings.linkedinPlans`), else Sales Navigator once a Signals search answered,
-  else unknown with the lower figures. Campaign's own ceiling stays 25 a day (database check).
-- Install: migration 202701010020, then the site.
+## Real messages on campaign pages (2027-01-01, Olivier: "the messages are not correct and the drip messages are not displayed"; "always offer an option to click on something to do something") ❌ to install and publish
+- When people have their own text, "Messages in this campaign" shows what each person receives (Previous / Next person) and
+  the general text is folded under it. Without personal texts nothing changes.
+- A campaign with a single message says it has no follow-up message.
+- "Edit this message" changes one person's text until it goes out (`campaign_person_text`); refused once sent, being sent or stopped.
+  It never sends, resumes or reschedules. The text shared by everyone still cannot change after the start.
+- "Everyone in this campaign" gives each person one status: Nothing (red), Sent (orange: an invitation or a message went out),
+  Replied (green). Click a status to list only those people. The stage and the reason of a failure stay under it.
+- Install: migration 202701010010, then the site. Without the migration the texts show and the Edit button stays hidden.
 
 ## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ❌ to install and publish
 - Manage > Admin (`src/Admin.tsx`, rules in `src/admin.ts`): every account with its campaigns, running ones and results, and every
@@ -31,6 +32,15 @@ Last updated: 2027-01-01
 - ❌ To switch on: Olivier adds `ANTHROPIC_API_KEY` to the function secrets, then campaign-writer and campaign-api
   (same commit), then the site.
 - ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
+
+## Invitations: used and maximum (2027-01-01, Olivier: "show % of max possibilities. How many invitations can we do per day per week per month based on the profile, and how many we did for the period") ❌ to install and publish
+- Dashboard: today, last 7 and last 30 days per LinkedIn account (`src/InviteUsage.tsx`, rules in `src/inviteUsage.ts`). Same figures per
+  account on the Admin page. Counts only what Campaign sent (`sender_daily_counters`); no LinkedIn call.
+- Maximums are estimates, LinkedIn publishes none: Sales Navigator or Recruiter 40 a day, 200 a week; Premium or Free 20 and 100.
+  A month is four weeks: no monthly limit is known. Rolling days, like LinkedIn's week.
+- Subscription: what the user picked on the Dashboard (`settings.linkedinPlans`), else Sales Navigator once a Signals search answered,
+  else unknown with the lower figures. Campaign's own ceiling stays 25 a day (database check).
+- Install: migration 202701010020, then the site.
 
 ## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ✅ published 2026-12-31
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).
