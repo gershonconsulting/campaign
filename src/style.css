@@ -3855,6 +3855,31 @@ a.kpi:hover {
   color: #6b7280;
   font-size: 0.75rem;
 }
+.usage {
+  margin-bottom: 12px;
+}
+.usage-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.usage-tiles .usage-bar {
+  height: 6px;
+  margin: 9px 0 7px;
+  border-radius: 4px;
+  background: #f1f1f4;
+  overflow: hidden;
+}
+.usage-bar b {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #059669;
+}
+.usage-bar.high b {
+  background: #f59e0b;
+}
 .hint {
   color: #6b7280;
   font-size: 0.78rem;

@@ -305,7 +305,7 @@ function health(data: Results, running: number, now = new Date()) {
     : { ok: false, text: `Nothing has gone out for ${days} days. Check the running campaigns.` };
 }
 
-export function Dashboard({ children }: { children?: ReactNode }) {
+export function Dashboard({ children, usage }: { children?: ReactNode; usage?: ReactNode }) {
   const { people, reload } = useResults();
   const [days, setDays] = useState('30');
   return (
@@ -423,6 +423,7 @@ export function Dashboard({ children }: { children?: ReactNode }) {
                   tone="todo"
                 />
               </div>
+              {usage}
               <div className="two wide">
                 <Panel
                   title="Daily activity"

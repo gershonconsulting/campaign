@@ -1,6 +1,15 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
+## Invitations: used and maximum (2027-01-01, Olivier: "show % of max possibilities. How many invitations can we do per day per week per month based on the profile, and how many we did for the period") ❌ to install and publish
+- Dashboard: today, last 7 and last 30 days per LinkedIn account (`src/InviteUsage.tsx`, rules in `src/inviteUsage.ts`). Same figures per
+  account on the Admin page. Counts only what Campaign sent (`sender_daily_counters`); no LinkedIn call.
+- Maximums are estimates, LinkedIn publishes none: Sales Navigator or Recruiter 40 a day, 200 a week; Premium or Free 20 and 100.
+  A month is four weeks: no monthly limit is known. Rolling days, like LinkedIn's week.
+- Subscription: what the user picked on the Dashboard (`settings.linkedinPlans`), else Sales Navigator once a Signals search answered,
+  else unknown with the lower figures. Campaign's own ceiling stays 25 a day (database check).
+- Install: migration 202701010020, then the site.
+
 ## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ❌ to install and publish
 - Manage > Admin (`src/Admin.tsx`, rules in `src/admin.ts`): every account with its campaigns, running ones and results, and every
   user with account, access, sign-in and LinkedIn connection. Read only.

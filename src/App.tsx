@@ -90,6 +90,7 @@ import {
   ResultsProvider,
   useResults,
 } from './Results';
+import { InvitationUsage } from './InviteUsage';
 import { Dashboard, Growth, Personas, Summary } from './Overview';
 import Reports from './Reports';
 import { followUpStatus, type ResultCampaign } from './results';
@@ -617,7 +618,7 @@ export default function App() {
             ) : page === 'reports' ? (
               <Reports />
             ) : page === 'overview' ? (
-              <Dashboard>
+              <Dashboard usage={<InvitationUsage data={data} change={change} notify={notify} />}>
                 <Button onClick={newCampaign} primary>
                   <Plus size={17} />
                   Create campaign

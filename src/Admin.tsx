@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { type AdminInfo, ROLE_LABEL, campaignLine, linkedInOf, persons, totals } from './admin';
+import { AdminInvitationUsage } from './InviteUsage';
 import { rate } from './results';
 import { adminAccounts } from './store';
 import { Avatar, Badge, Button, Panel } from './ui';
@@ -121,6 +122,7 @@ export default function Admin() {
               </table>
             </div>
           </Panel>
+          <AdminInvitationUsage />
           <Panel title="Users" className="admin-panel">
             <div className="table-wrap">
               <table>

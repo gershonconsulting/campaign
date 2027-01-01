@@ -1,4 +1,5 @@
 import type { AdminInfo } from './admin';
+import type { InviteUsage } from './inviteUsage';
 import type { TitleRow } from './overview';
 import type { PersonaLead } from './personas';
 import type { Choices, SignalLeads, SignalsInfo } from './signals';
@@ -172,6 +173,9 @@ export const isAdmin = () =>
     (r) => r === true,
     () => false,
   );
+/** Invitations sent per LinkedIn account: this workspace's, or every account for the administrator. */
+export const inviteUsage = () => read<InviteUsage[]>('campaign_invite_usage');
+export const adminInviteUsage = () => read<InviteUsage[]>('campaign_admin_invite_usage');
 export const adminAccounts = () => read<AdminInfo>('campaign_admin_accounts');
 
 export const teamList = () => read<Teammate[]>('campaign_team_list');
