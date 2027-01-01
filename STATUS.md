@@ -1,7 +1,7 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
-## Invitations from the Admin page (2027-01-01, Olivier: "Missing the Send an invitation option", "Don't just display things, always offer an option to click on something to do something") ✅ migration and function installed 2027-01-01, ❌ site being published (PR #58)
+## Invitations from the Admin page (2027-01-01, Olivier: "Missing the Send an invitation option", "Don't just display things, always offer an option to click on something to do something") ✅ live 2027-01-01 (PR #58)
 - "Send invitation" on each person who has not signed in, and "Send an invitation" for a new person in an existing or new account.
   The message (English or French) is shown first and can be changed; nothing leaves before Send is pressed.
 - `campaign-invite` sends it through Resend from campaign@gershon.ai, answers go to Olivier. It runs as the signed-in person: the
@@ -42,6 +42,15 @@ Last updated: 2027-01-01
 - ❌ To switch on: Olivier adds `ANTHROPIC_API_KEY` to the function secrets, then campaign-writer and campaign-api
   (same commit), then the site.
 - ❌ Never run yet: the real Claude API (`ANTHROPIC_API_KEY`) and a real Sales Navigator search through Unipile.
+
+## Invitations: used and maximum (2027-01-01, Olivier: "show % of max possibilities. How many invitations can we do per day per week per month based on the profile, and how many we did for the period") ✅ database installed 2027-01-01, site published from PR #59
+- Dashboard: today, last 7 and last 30 days per LinkedIn account (`src/InviteUsage.tsx`, rules in `src/inviteUsage.ts`). Same figures per
+  account on the Admin page. Counts only what Campaign sent (`sender_daily_counters`); no LinkedIn call.
+- Maximums are estimates, LinkedIn publishes none: Sales Navigator or Recruiter 40 a day, 200 a week; Premium or Free 20 and 100.
+  A month is four weeks: no monthly limit is known. Rolling days, like LinkedIn's week.
+- Subscription: what the user picked on the Dashboard (`settings.linkedinPlans`), else Sales Navigator once a Signals search answered,
+  else unknown with the lower figures. Campaign's own ceiling stays 25 a day (database check).
+- Install: migration 202701010020, then the site.
 
 ## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ✅ published 2026-12-31
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).

@@ -1,3 +1,4 @@
+import type { LinkedInPlan } from './inviteUsage.ts';
 import type { Workflow } from './workflow.ts';
 import type { ProspectList } from '../supabase/functions/_shared/prospect-lists.ts';
 import { campaignProblem, type Brief, type Knowledge } from './knowledge.ts';
@@ -116,6 +117,8 @@ export type Data = {
     radar?: boolean;
     /** Where prospects book a time, per person. */
     bookingLinks?: BookingLink[];
+    /** LinkedIn subscription by sending account: how many invitations it allows. */
+    linkedinPlans?: Record<string, LinkedInPlan>;
   };
   templates: { id: string; name: string; steps: Step[] }[];
   /** Value proposition and ICP, by client id. */

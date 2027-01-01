@@ -14,6 +14,7 @@ import {
   persons,
   totals,
 } from './admin';
+import { AdminInvitationUsage } from './InviteUsage';
 import { STATUS_LABEL, rate } from './results';
 import {
   adminAccounts,
@@ -263,6 +264,7 @@ export default function Admin({ notify }: { notify: (s: string) => void }) {
               </div>
             </Panel>
           </div>
+          <AdminInvitationUsage />
           <p className="muted">Numbers count only what Campaign sent, without hidden campaigns.</p>
         </>
       )}
