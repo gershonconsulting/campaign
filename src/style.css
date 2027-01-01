@@ -5,6 +5,17 @@
   font-synthesis: none;
   --red: #fe1b04;
   --red-dark: #d11200;
+  /* Targets and maximums, the same on every page: ok, almost ok, not good (src/tone.ts).
+     The plain ones are for text, -fill for bars and -soft for backgrounds. */
+  --good: #15803d;
+  --good-fill: #16a34a;
+  --good-soft: #ecf8ef;
+  --near: #b45309;
+  --near-fill: #f59e0b;
+  --near-soft: #fff7e6;
+  --bad: #b91c1c;
+  --bad-fill: #dc2626;
+  --bad-soft: #fef2f2;
   --red-light: #fff5f5;
   --border: #e5e7eb;
   --muted: #6e6e73;
@@ -3224,16 +3235,130 @@ select.rating {
   white-space: nowrap;
 }
 .reach.nothing {
-  background: #fdecea;
-  color: #b3261e;
+  background: var(--bad-soft);
+  color: var(--bad);
 }
 .reach.sent {
-  background: #fff0db;
-  color: #9a5200;
+  background: var(--near-soft);
+  color: var(--near);
 }
 .reach.replied {
-  background: #e3f6e9;
-  color: #1b7a3d;
+  background: var(--good-soft);
+  color: var(--good);
+}
+.reach-sections {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 20px 0;
+}
+.reach-section {
+  --c: var(--bad-fill);
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 22px 24px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--bad-soft);
+  color: var(--bad);
+  text-align: left;
+  cursor: pointer;
+  animation: reach-in 0.5s both;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.reach-section.sent {
+  --c: var(--near-fill);
+  background: var(--near-soft);
+  color: var(--near);
+  animation-delay: 0.1s;
+}
+.reach-section.replied {
+  --c: var(--good-fill);
+  background: var(--good-soft);
+  color: var(--good);
+  animation-delay: 0.2s;
+}
+.reach-section:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--c) 22%, transparent);
+}
+.reach-section[aria-pressed='true'] {
+  border-color: var(--c);
+}
+.reach-section strong {
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.reach-name {
+  font-weight: 700;
+}
+.reach-share {
+  font-size: 0.875rem;
+}
+.reach-section small {
+  color: inherit;
+}
+.reach-track {
+  width: 100%;
+  height: 10px;
+  margin: 6px 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #fff;
+}
+.reach-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c);
+  transform-origin: left;
+  animation: reach-grow 1s 0.2s both;
+  transition: width 0.6s;
+}
+.reach-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.reach-go svg {
+  transition: transform 0.2s;
+}
+.reach-section:hover .reach-go svg {
+  transform: translateY(3px);
+}
+@keyframes reach-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes reach-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 720px) {
+  .reach-sections {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reach-section,
+  .reach-section *,
+  .reach-section:hover {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
 }
 .reach-filter {
   display: flex;
