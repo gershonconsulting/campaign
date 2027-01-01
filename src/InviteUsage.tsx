@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
+import { DayColumns, Dial, Rated } from './Graphs';
 import {
   type InviteUsage,
   type LinkedInPlan,
   maximum,
   PERIODS,
+  type Period,
   PLAN_LABEL,
   planOf,
   settingLine,
   share,
 } from './inviteUsage';
 import type { Data } from './model';
+import { roomTone, TARGET } from './tone';
 import { adminInviteUsage, inviteUsage } from './store';
 import { Button, Panel, Select } from './ui';
 
@@ -46,12 +49,45 @@ function Failed({ error, retry }: { error: string; retry: () => void }) {
     </div>
   );
 }
-function Meter({ used, max }: { used: number; max: number }) {
-  const p = Math.min((used / max) * 100, 100);
+const ROOM_LABEL = { good: 'Well used', near: 'Partly used', bad: 'Mostly unused', none: '' };
+function UsageGraphs({ u, max }: { u: InviteUsage; max: Record<Period, number> }) {
+  const [period, setPeriod] = useState<Period>('week');
+  const days = u.days?.slice(period === 'month' ? -30 : -7);
   return (
-    <span className={`usage-bar ${p >= 80 ? 'high' : ''}`}>
-      <b style={{ width: `${p}%` }} />
-    </span>
+    <>
+      <div className="dials">
+        {PERIODS.map(({ key, label }) => (
+          <Dial
+            key={key}
+            label={label}
+            percent={(u[key] / max[key]) * 100}
+            text={share(u[key], max[key])}
+            target={TARGET.room}
+            tone={roomTone(u[key], max[key])}
+            detail={`${n(u[key])} of about ${n(max[key])}`}
+            more={
+              u[key] > max[key]
+                ? `${n(u[key] - max[key])} over the maximum`
+                : `Room for about ${n(max[key] - u[key])} more`
+            }
+            verdict={
+              u[key] > max[key] ? 'Over the maximum' : ROOM_LABEL[roomTone(u[key], max[key])]
+            }
+            selected={period === key}
+            onSelect={() => setPeriod(key)}
+          />
+        ))}
+      </div>
+      {days && (
+        <DayColumns
+          key={period}
+          days={days}
+          max={max.today}
+          limit={u.limit}
+          toneOf={(v) => roomTone(v, max.today)}
+        />
+      )}
+    </>
   );
 }
 
@@ -80,7 +116,7 @@ export function InvitationUsage({
   };
   return (
     <Panel
-      title="Invitations: used and maximum"
+      title="Invitations: reached and maximum"
       action={
         <a className="btn" href="#settings/linkedin">
           <SlidersHorizontal size={15} />
@@ -111,18 +147,7 @@ export function InvitationUsage({
                 />
               </div>
             </div>
-            <div className="usage-tiles">
-              {PERIODS.map(({ key, label }) => (
-                <a className="kpi" href="#growth" key={key}>
-                  <strong>{share(u[key], max[key])}</strong>
-                  <span>{label}</span>
-                  <Meter used={u[key]} max={max[key]} />
-                  <small>
-                    {n(u[key])} sent of about {n(max[key])} possible
-                  </small>
-                </a>
-              ))}
-            </div>
+            <UsageGraphs u={u} max={max} />
             {(u.hold_until || u.refused_at) && (
               <div className="notice">
                 {u.hold_until &&
@@ -186,7 +211,11 @@ export function AdminInvitationUsage() {
                   <td>{plan ? PLAN_LABEL[plan] : 'Not known yet'}</td>
                   {PERIODS.map(({ key }) => (
                     <td className="num" key={key}>
-                      {share(u[key], max[key])}
+                      <Rated
+                        text={share(u[key], max[key])}
+                        tone={roomTone(u[key], max[key])}
+                        target={TARGET.room}
+                      />
                       <small>
                         {n(u[key])} of about {n(max[key])}
                       </small>

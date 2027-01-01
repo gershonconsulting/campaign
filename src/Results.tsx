@@ -72,6 +72,8 @@ import {
 import { exportCsv } from './export';
 import Conversation from './Conversation';
 import { Avatar, Badge, Button, Empty, Panel, SearchBox, Select } from './ui';
+import { Rated } from './Graphs';
+import { rateTone, TARGET } from './tone';
 
 type State = {
   data: Results | null | undefined;
@@ -370,16 +372,36 @@ export function CampaignRows({
               <td className="num">{inCommon(shared, '', '9999', c.id).average}</td>
               <td className="num">
                 {n(c.accepted)}
-                <small>{rate(c.accepted, c.invites)}</small>
+                <small>
+                  <Rated
+                    text={rate(c.accepted, c.invites)}
+                    tone={rateTone(c.accepted, c.invites, TARGET.accepted)}
+                    target={TARGET.accepted}
+                  />
+                </small>
               </td>
               <td className="num">{n(c.messages)}</td>
               <td className="num">
                 {n(c.replies)}
-                {!compact && <small>{rate(c.replies, c.messages)}</small>}
+                {!compact && (
+                  <small>
+                    <Rated
+                      text={rate(c.replies, c.messages)}
+                      tone={rateTone(c.replies, c.messages, TARGET.replied)}
+                      target={TARGET.replied}
+                    />
+                  </small>
+                )}
               </td>
               {compact && (
                 <td className="num">
-                  <strong>{rate(c.replies, c.messages)}</strong>
+                  <strong>
+                    <Rated
+                      text={rate(c.replies, c.messages)}
+                      tone={rateTone(c.replies, c.messages, TARGET.replied)}
+                      target={TARGET.replied}
+                    />
+                  </strong>
                 </td>
               )}
               <td className="num">

@@ -16,6 +16,8 @@ import {
 } from './results';
 import { exportCsv } from './export';
 import { Button, Empty, Panel } from './ui';
+import { Rated } from './Graphs';
+import { rateTone, TARGET } from './tone';
 
 const METRICS = [
   ['r', 'Replies'],
@@ -234,7 +236,15 @@ function Body({
                     <td className="num">{n(t.i)}</td>
                     <td className="num">{inCommon(data.shared, from, to, c.id).average}</td>
                     <td className="num">{n(t.a)}</td>
-                    {kind === 'month' && <td className="num">{rate(c.accepted, c.invites)}</td>}
+                    {kind === 'month' && (
+                      <td className="num">
+                        <Rated
+                          text={rate(c.accepted, c.invites)}
+                          tone={rateTone(c.accepted, c.invites, TARGET.accepted)}
+                          target={TARGET.accepted}
+                        />
+                      </td>
+                    )}
                     <td className="num">{n(t.m)}</td>
                     <td className="num">{n(t.r)}</td>
                   </tr>

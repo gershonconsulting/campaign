@@ -868,7 +868,7 @@ main {
 .funnel-track i {
   display: block;
   height: 100%;
-  background: var(--red);
+  background: #2449bd;
   border-radius: 3px;
   max-width: 100%;
 }
@@ -3022,13 +3022,13 @@ html {
 
 /* Results and follow-ups */
 .s-i {
-  background: #fe1b04;
+  background: #0e9bc4;
 }
 .s-m {
-  background: #2f5d9e;
+  background: #2449bd;
 }
 .s-r {
-  background: #199e70;
+  background: #a855f7;
 }
 .trend-group {
   position: relative;
@@ -3939,28 +3939,6 @@ a.kpi:hover {
 .usage {
   margin-bottom: 12px;
 }
-.usage-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-  margin: 14px 0;
-}
-.usage-tiles .usage-bar {
-  height: 6px;
-  margin: 9px 0 7px;
-  border-radius: 4px;
-  background: #f1f1f4;
-  overflow: hidden;
-}
-.usage-bar b {
-  display: block;
-  height: 100%;
-  border-radius: 4px;
-  background: #059669;
-}
-.usage-bar.high b {
-  background: #f59e0b;
-}
 .hint {
   color: #6b7280;
   font-size: 0.78rem;
@@ -3981,40 +3959,68 @@ a.kpi:hover {
   vector-effect: non-scaling-stroke;
 }
 polyline.s-i {
-  stroke: #fe1b04;
+  stroke: #0e9bc4;
 }
 polyline.s-m {
-  stroke: #2f5d9e;
+  stroke: #2449bd;
 }
 polyline.s-r {
-  stroke: #199e70;
+  stroke: #a855f7;
 }
 .trend .chart-bars.line-chart {
   gap: 0;
 }
 .ring {
-  display: grid;
-  place-items: center;
-  width: 190px;
-  height: 190px;
+  position: relative;
+  display: block;
+  width: 200px;
+  height: 200px;
   margin: 8px auto 0;
-  border-radius: 50%;
-  background: #f1f5f9;
+  color: inherit;
+  text-decoration: none;
+}
+.ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.ring circle {
+  fill: none;
+  stroke-width: 14;
+  transition:
+    opacity 0.2s,
+    stroke-width 0.2s;
+  animation: ring-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ring circle:hover {
+  stroke-width: 17;
+}
+.ring circle.dim {
+  opacity: 0.25;
+}
+.ring .ring-track {
+  stroke: #f1f5f9;
+  animation: none;
 }
 .ring > span {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-content: center;
-  width: 118px;
-  height: 118px;
-  border-radius: 50%;
-  background: white;
   color: var(--muted);
   font-size: 0.75rem;
   text-align: center;
+  pointer-events: none;
 }
 .ring strong {
   color: #1d1d1f;
-  font-size: 1.5rem;
+  font-size: 1.7rem;
+}
+@keyframes ring-in {
+  from {
+    stroke-dasharray: 0 100;
+  }
 }
 .ring-legend {
   flex-wrap: wrap;
@@ -4052,7 +4058,7 @@ polyline.s-r {
   display: block;
   height: 100%;
   border-radius: 5px;
-  background: var(--red);
+  background: #2449bd;
 }
 .leaders em {
   color: #475569;
@@ -4122,24 +4128,24 @@ polyline.s-r {
   white-space: nowrap;
 }
 .stage {
-  --tone: #15803d;
-  --tint: #eafaf0;
-  --line: #bbe8cd;
+  --tone: #0b7595;
+  --tint: #e8f6fa;
+  --line: #b6e0ec;
   padding: 16px 18px;
   border: 1px solid var(--border);
   border-left: 5px solid var(--tone);
   border-radius: 14px;
   background: white;
 }
-.stage.orange {
-  --tone: #b45309;
-  --tint: #fff3e6;
-  --line: #ffd9b0;
-}
 .stage.blue {
-  --tone: #1d4ed8;
-  --tint: #e8f2fe;
-  --line: #bcd9fb;
+  --tone: #2449bd;
+  --tint: #ebeffc;
+  --line: #c3cff5;
+}
+.stage.violet {
+  --tone: #7e22ce;
+  --tint: #f6edfe;
+  --line: #e0c6fa;
 }
 .stage > header {
   display: flex;
@@ -4292,4 +4298,388 @@ polyline.s-r {
 .admin-step p {
   margin: 4px 0 0;
   white-space: pre-wrap;
+}
+
+/* Numbers reached: the shared red, orange and green, and the graphs that move (src/Graphs.tsx). */
+.tone-good {
+  --tone: var(--good);
+  --fill: var(--good-fill);
+  --soft: var(--good-soft);
+}
+.tone-near {
+  --tone: var(--near);
+  --fill: var(--near-fill);
+  --soft: var(--near-soft);
+}
+.tone-bad {
+  --tone: var(--bad);
+  --fill: var(--bad-fill);
+  --soft: var(--bad-soft);
+}
+.tone-none {
+  --tone: #64748b;
+  --fill: #94a3b8;
+  --soft: #f1f5f9;
+}
+.kpi[class*='tone-'] > strong,
+.rated {
+  color: var(--tone);
+}
+.rated {
+  font-weight: 650;
+}
+.badge[class*='tone-'] {
+  background: var(--soft);
+  color: var(--tone);
+}
+.leaders a[class*='tone-'] b {
+  background: var(--fill);
+}
+.leaders b,
+.funnel-track i {
+  animation: grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: left;
+}
+.leaders a:nth-child(2) b {
+  animation-delay: 70ms;
+}
+.leaders a:nth-child(3) b {
+  animation-delay: 140ms;
+}
+.leaders a:nth-child(n + 4) b {
+  animation-delay: 210ms;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+.trend-group > i.rise,
+.day > i {
+  animation: rise 0.7s cubic-bezier(0.2, 0.9, 0.2, 1.1) both;
+  transform-origin: bottom;
+}
+.dials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.dial {
+  flex: 1 1 170px;
+  display: grid;
+  justify-items: center;
+  height: auto;
+  padding: 16px 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s,
+    border-color 0.25s,
+    background 0.25s;
+}
+.dial:hover,
+.dial:focus-visible {
+  transform: translateY(-4px);
+  border-color: var(--fill);
+  box-shadow: 0 14px 30px -14px var(--fill);
+}
+.dial[aria-pressed='true'] {
+  border-color: var(--fill);
+  background: linear-gradient(var(--soft), white 70%);
+}
+.dial > * {
+  grid-column: 1;
+}
+.dial svg {
+  grid-row: 1;
+  width: min(100%, 190px);
+  overflow: visible;
+}
+.dial path {
+  fill: none;
+  stroke-linecap: round;
+}
+.dial .track {
+  stroke: #eef1f5;
+  stroke-width: 13;
+}
+.dial .value {
+  stroke: var(--fill);
+  stroke-width: 13;
+  transition: stroke 0.4s;
+}
+.dial .rim {
+  stroke-width: 3;
+  stroke-linecap: butt;
+  opacity: 0.55;
+}
+.dial .rim.bad {
+  stroke: var(--bad-fill);
+}
+.dial .rim.near {
+  stroke: var(--near-fill);
+}
+.dial .rim.good {
+  stroke: var(--good-fill);
+}
+.dial .goal {
+  stroke: #1d1d1f;
+  stroke-width: 2;
+}
+.dial .head {
+  fill: white;
+}
+.dial .halo {
+  fill: var(--fill);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: halo 2.2s ease-in-out infinite;
+}
+@keyframes halo {
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+.dial-text {
+  grid-row: 1;
+  align-self: center;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+.dial-text strong {
+  font-size: 2rem;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.dial-text > span {
+  color: var(--tone);
+  font-size: 0.72rem;
+  font-weight: 650;
+}
+.dial > b {
+  font-size: 0.875rem;
+}
+.dial > small {
+  display: grid;
+  margin-top: 4px;
+  color: #6b7280;
+  font-size: 0.78rem;
+  text-align: center;
+}
+.dial > small > span {
+  grid-area: 1 / 1;
+  transition: opacity 0.2s;
+}
+.dial > small > span + span,
+.dial:hover > small > span:first-child,
+.dial:focus-visible > small > span:first-child {
+  opacity: 0;
+}
+.dial:hover > small > span + span,
+.dial:focus-visible > small > span + span {
+  opacity: 1;
+  color: var(--tone);
+  font-weight: 650;
+}
+.usage > .dials {
+  margin-top: 14px;
+}
+.day-columns {
+  position: relative;
+  height: 170px;
+  margin: 22px 0 42px;
+  border-bottom: 1px solid var(--border);
+}
+.day-columns > div {
+  display: flex;
+  gap: 3px;
+  height: 100%;
+}
+.day-columns .line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed #94a3b8;
+  pointer-events: none;
+}
+.day-columns .line.max {
+  border-color: #1d1d1f;
+}
+.day-columns .line em {
+  position: absolute;
+  right: 0;
+  bottom: 3px;
+  color: #475569;
+  font-size: 0.7rem;
+  font-style: normal;
+}
+.day {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 6px 6px 0 0;
+}
+.day:hover,
+.day:focus-visible {
+  background: var(--soft);
+}
+.day > i {
+  width: 70%;
+  max-width: 34px;
+  border-radius: 4px 4px 0 0;
+  background: var(--fill);
+}
+.day > small {
+  position: absolute;
+  top: calc(100% + 7px);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+.day-tip {
+  display: none;
+  position: absolute;
+  bottom: 45%;
+  left: 100%;
+  z-index: 5;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: white;
+  box-shadow: 0 10px 30px #0002;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.day-tip.left {
+  right: 100%;
+  left: auto;
+}
+.day-tip strong {
+  display: block;
+}
+.day:hover > .day-tip,
+.day:focus-visible > .day-tip {
+  display: block;
+}
+.result-dials {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 26px;
+}
+.result-dials h3 {
+  margin: 4px 0 16px;
+}
+/* The target sits in the middle of these bars. */
+.with-target .leaders i {
+  position: relative;
+}
+.with-target .leaders i::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  border-left: 2px solid #1d1d1f;
+}
+.chart-legend button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.chart-legend button:hover {
+  background: #f1f5f9;
+}
+.chart-legend button[aria-pressed='false'] {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.line-chart svg polyline {
+  animation: wipe 1.3s ease-out both;
+}
+.line-chart svg polygon {
+  opacity: 0.09;
+  animation: fade 1.6s ease-out both;
+}
+polygon.s-i {
+  fill: #0e9bc4;
+}
+polygon.s-m {
+  fill: #2449bd;
+}
+polygon.s-r {
+  fill: #a855f7;
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(-5% 100% -5% 0);
+  }
+  to {
+    clip-path: inset(-5% 0 -5% 0);
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+.trend-group > .dot {
+  position: absolute;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: 0 0 -5px -5px;
+  border: 2px solid white;
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform 0.18s;
+}
+.trend-group:hover > .dot,
+.trend-group:focus-visible > .dot {
+  transform: scale(1);
+}
+@media (max-width: 1000px) {
+  .result-dials {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .dial {
+    flex-basis: 125px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dial,
+  .dial .halo,
+  .day > i,
+  .trend-group > i.rise,
+  .leaders b,
+  .funnel-track i,
+  .ring circle,
+  .line-chart svg * {
+    animation: none;
+    transition: none;
+  }
 }

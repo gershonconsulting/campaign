@@ -11,6 +11,8 @@ export type InviteUsage = {
   today: number;
   week: number;
   month: number;
+  /** The last 30 days, oldest first. Missing until the database reports it. */
+  days?: { d: string; n: number }[];
   hold_until: string | null;
   refused_at: string | null;
   plan: string | null;
