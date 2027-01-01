@@ -18,5 +18,6 @@ Campaign has its own React graphs (`src/Graphs.tsx`). Every other platform uses 
 
 Emails cannot move: they use the colours only.
 
-In place: Radar, Finance, NexaShare, Linalysis, Pulse, Client, Sales, Report, Task, Social, Publish, Social Tracking.
-Not yet: Gauge (no automatic publishing), Talking Points, Events, Tools, Company, QR Networking, Expenses, CRM, dash.gershon.ai.
+In place: Radar, Finance, NexaShare, Linalysis, Pulse, Client, Sales, Report, Task, Social, Publish, Social Tracking, Talking Points, Events, Company, QR Networking, Expenses, dash.gershon.ai.
+In the code, waiting for a release: Gauge and Tools (manual upload in Cloudflare), CRM and Harvey (server update).
+No dashboard, so not concerned: Welcome (form), Optirelais.
