@@ -1,4 +1,4 @@
-import type { AdminInfo } from './admin';
+import type { AdminCampaign, AdminInfo, Invitation } from './admin';
 import type { TitleRow } from './overview';
 import type { PersonaLead } from './personas';
 import type { Choices, SignalLeads, SignalsInfo } from './signals';
@@ -173,6 +173,40 @@ export const isAdmin = () =>
     () => false,
   );
 export const adminAccounts = () => read<AdminInfo>('campaign_admin_accounts');
+export const adminCampaigns = (workspace: string) =>
+  read<AdminCampaign[]>('campaign_admin_campaigns', { p_workspace: workspace });
+/** Gives access and returns the invitation's id. No email is sent by this. */
+export const adminInvite = (p: {
+  workspace: string;
+  account: string;
+  name: string;
+  linkedin: string;
+  email: string;
+  role: TeamRole;
+}) =>
+  read<string>('campaign_admin_invite', {
+    p_workspace: p.workspace || null,
+    p_account: p.account,
+    p_name: p.name,
+    p_linkedin: p.linkedin,
+    p_email: p.email,
+    p_role: p.role,
+  });
+export const adminInvitation = (id: string) =>
+  read<Invitation>('campaign_admin_invitation', { p_id: id });
+export const adminInvitationEmail = (id: string, email: string) =>
+  read('campaign_admin_invitation_email', { p_id: id, p_email: email });
+export const inviteReady = () =>
+  invokeAction('campaign-invite', 'ready', {}).then(
+    (r) => r?.ready === true,
+    () => false,
+  );
+export const sendInvitation = (payload: {
+  id: string;
+  subject: string;
+  text: string;
+  attempt: string;
+}) => invokeAction('campaign-invite', 'send', payload);
 
 export const teamList = () => read<Teammate[]>('campaign_team_list');
 export const teamInvite = (name: string, linkedin: string, email: string, role: TeamRole) =>

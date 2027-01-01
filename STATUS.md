@@ -1,13 +1,23 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
-## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ❌ to install and publish
+## Invitations from the Admin page (2027-01-01, Olivier: "Missing the Send an invitation option", "Don't just display things, always offer an option to click on something to do something") ❌ to install and publish
+- "Send invitation" on each person who has not signed in, and "Send an invitation" for a new person in an existing or new account.
+  The message (English or French) is shown first and can be changed; nothing leaves before Send is pressed.
+- `campaign-invite` sends it through Resend from campaign@gershon.ai, answers go to Olivier. It runs as the signed-in person: the
+  database refuses anyone who is not in `platform_admins`. Same window, second click: no second email. Needs `RESEND_API_KEY`;
+  without it the page says so and offers Copy.
+- `campaign_team.invite_sent_at` = the email provider accepted it. Invitations sent by hand are not known.
+- Clicking an account opens its people and campaigns with their messages. A new account starts with sending stopped.
+- Standing rule for every page: what is shown should lead to something to do.
+- Install: migration 202701010002, function `campaign-invite`, then the site.
+
+## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ✅ live 2027-01-01 (PR #56)
 - Manage > Admin (`src/Admin.tsx`, rules in `src/admin.ts`): every account with its campaigns, running ones and results, and every
   user with account, access, sign-in and LinkedIn connection. Read only.
 - Opens only for the logins in `campaign_engine.platform_admins`. A role inside a workspace, even owner, never opens it. The menu
   asks `campaign_is_admin()`; `campaign_admin_accounts()` checks again. Invitation codes are never returned.
 - Counts only what Campaign sent: no earlier campaigns, no hidden ones. Owner logins with the same name show as one person.
-- Install: migration 202701010001, then `supabase/ops/install-admin.sql`, then the site. Without the migration the menu item stays hidden.
 
 ## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
 - Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site
