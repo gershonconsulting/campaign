@@ -4227,3 +4227,33 @@ polyline.s-r {
 .admin-panel td {
   padding-block: 14px;
 }
+.admin-card {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.admin-card:hover {
+  border-color: var(--red);
+}
+.admin-sub {
+  margin: 24px 0 8px;
+}
+.admin-campaign {
+  padding: 14px 0;
+  border-top: 1px solid var(--border);
+}
+.admin-campaign small {
+  display: block;
+  margin-top: 4px;
+  color: #77777e;
+}
+.admin-step {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: #fafafa;
+  border-radius: 8px;
+}
+.admin-step p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+}
