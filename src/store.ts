@@ -289,6 +289,19 @@ export const writerReady = () =>
     (r) => r?.ready === true,
     () => false,
   );
+/** Reads the website, the member's own LinkedIn profile or their Sales Navigator leads. */
+export type LeadList = { id: string; name: string; count: number };
+const collect = (action: string, payload: unknown) =>
+  invokeAction('campaign-onboarding', action, payload);
+export const readSite = (clientId: string, url: string): Promise<{ site: string }> =>
+  collect('website', { clientId, url });
+export const readOwnProfile = (clientId: string): Promise<{ slug: string; name: string }> =>
+  collect('profile', { clientId });
+export const leadLists = (): Promise<{ lists: LeadList[] }> => collect('lists', {});
+export const collectLeads = (source: {
+  list?: string;
+  url?: string;
+}): Promise<{ leads: PersonaLead[]; total: number }> => collect('leads', source);
 /** The member's own Radar: connected or not, and how many prospects are ready. */
 export type RadarStatus = { connected: boolean; prospects: number; top: number };
 export const radarStatus = () => read<RadarStatus>('campaign_radar_status');

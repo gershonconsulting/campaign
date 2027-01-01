@@ -25,8 +25,11 @@ test('Settings shows LinkedIn account first, then General, Team and Reports only
 
 test('the scheduled report obeys Settings before it reads or sends anything', async () => {
   const fn = await readFile('supabase/functions/campaign-daily-report/index.ts', 'utf8');
-  assert.ok(fn.indexOf('settings->>digest') > 0);
-  assert.ok(fn.indexOf('settings->>digest') < fn.indexOf("rpc('campaign_engine_report'"));
+  // campaign_report_targets() reads the Yes/No of each account (tests/onboarding.test.ts).
+  assert.ok(fn.indexOf("rpc('campaign_report_targets'") > 0);
+  assert.ok(
+    fn.indexOf("rpc('campaign_report_targets'") < fn.indexOf("rpc('campaign_engine_report'"),
+  );
 });
 
 test('the former LinkedIn accounts address still opens, inside Settings', async () => {
@@ -44,15 +47,16 @@ test('there is no Contacts page; prospects stay inside their campaign', async ()
   assert.match(app, /<Contacts[^>]*campaignId=/);
 });
 
-test('onboarding connects LinkedIn before Radar, and Radar never blocks the end', async () => {
+test('onboarding follows the order Olivier set, and Radar never blocks the end', async () => {
   const src = await readFile('src/Onboarding.tsx', 'utf8');
-  const titles = [...src.matchAll(/title: '([^']+)'/g)].map((m) => m[1]);
-  assert.deepEqual(titles, [
-    'What do you sell?',
-    'Who do you sell to?',
-    'Connect LinkedIn',
-    'Connect Radar',
-  ]);
-  assert.match(src, /usesRadar\(data\)\s*\?/); // No in Settings removes the step
-  assert.doesNotMatch(src.slice(src.indexOf('Create your first campaign') - 400), /radar/i);
+  assert.deepEqual(
+    [...src.matchAll(/short: '([^']+)'/g)].map((m) => m[1]),
+    ['You', 'Customers', 'Knowledge', 'Signals', 'Reports and people'],
+  );
+  assert.ok(src.indexOf('<LinkedInStep') < src.indexOf('<RadarConnection'));
+  assert.match(src, /usesRadar\(data\) && <RadarConnection/); // No in Settings removes it
+  assert.doesNotMatch(
+    src.slice(src.indexOf('const missing'), src.indexOf('return (', src.indexOf('const missing'))),
+    /radar/i,
+  );
 });

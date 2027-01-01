@@ -100,6 +100,7 @@ import Sequence from './Sequence';
 import { CampaignBrief, KnowledgeSummary, KnowledgeView } from './Knowledge';
 import { campaignProblem, knowledgeProblem } from './knowledge';
 import { Onboarding } from './Onboarding';
+import { ReportEmails } from './ReportEmails';
 import { SignalsView } from './Signals';
 import { backToOnboarding } from './LinkedInStep';
 import { RadarConnection } from './RadarConnection';
@@ -430,7 +431,8 @@ export default function App() {
               <small>Outreach workspace</small>
             </span>
           </div>
-          {knowledgeProblem(data, data.clients[0]?.id || 'main') && (
+          {(knowledgeProblem(data, data.clients[0]?.id || 'main') ||
+            (data.settings.onboarding && !data.settings.onboarding.done)) && (
             <a
               href="#onboarding"
               className={`get-started ${page === 'onboarding' ? 'active' : ''}`}
@@ -662,7 +664,12 @@ export default function App() {
                 onCreate={newCampaign}
               />
             ) : settingsTab(page) ? (
-              <SettingsView {...contentProps} access={access} section={settingsTab(page)} />
+              <SettingsView
+                {...contentProps}
+                access={access}
+                admin={admin}
+                section={settingsTab(page)}
+              />
             ) : (
               <Empty
                 title="Page not found"
@@ -1729,8 +1736,9 @@ function SettingsView({
   notify,
   navigate,
   access,
+  admin,
   section,
-}: Props & { access: Access | null; section: string }) {
+}: Props & { access: Access | null; admin: boolean; section: string }) {
   // LinkedIn first: nothing is sent without it. Radar, under General, is optional.
   const tabs = [
     ['linkedin', 'LinkedIn account'],
@@ -1817,18 +1825,17 @@ function SettingsView({
               value={data.settings.notifications}
               onChange={(notifications) => set({ notifications })}
             />
-            <div className="setting-list-item">
-              <strong>Sent to</strong>
-              <small>olivier@gershonconsulting.com</small>
-            </div>
-            <div className="setting-list-item">
-              <strong>Copy to</strong>
-              <small>report@gershonconsulting.com</small>
-            </div>
-            <div className="notice subtle">
-              Nothing is emailed yet: email delivery still has to be connected. Your choices are
-              saved.
-            </div>
+            <h4>Who receives it</h4>
+            <ReportEmails data={data} change={change} />
+            {data.settings.digest && !data.settings.reportEmails?.length && !admin && (
+              <div className="notice subtle">Add an address: the report has nobody to go to.</div>
+            )}
+            {admin && (
+              <div className="setting-list-item">
+                <strong>Report of all accounts</strong>
+                <small>olivier@gershonconsulting.com, report@gershonconsulting.com</small>
+              </div>
+            )}
           </Panel>
           <Panel title="What the report shows">
             <ul className="setup-list">
