@@ -9,6 +9,7 @@ import {
   searchFrom,
 } from '../../../src/plan.ts';
 import { INDUSTRIES, REGIONS } from '../../../src/salesNavigatorIds.ts';
+import { type Choices, signalGroups, signals } from '../../../src/signals.ts';
 import {
   type KnowledgeDraft,
   audienceOf,
@@ -82,6 +83,162 @@ export function readKnowledge(answer: unknown): KnowledgeDraft {
       description: i.description.trim().slice(0, 4000),
     })),
   };
+}
+
+/** What is written so far, confirmed or not, without what the user called wrong. */
+const writtenSo = (data: Data, clientId: string) => {
+  const k = knowledgeOf(data, clientId);
+  return sectionsOf(k)
+    .filter((s) => s.text && statusOf(k, s) !== 'changes')
+    .map((s) => `<knowledge name=${JSON.stringify(s.title)}>\n${s.text}\n</knowledge>`);
+};
+const clientOf = (data: Data, clientId: string) => {
+  const client = data.clients.find((c) => c.id === clientId);
+  if (!client) throw new WriterError('Unknown client.');
+  return client;
+};
+
+/** A group of the user's own leads: what they have in common, never who they are. */
+export type LeadGroup = { name: string; people: number; description: string };
+export type PersonaDraft = { name: string; description: string; why: string; group: number };
+export function leadGroups(input: unknown): LeadGroup[] {
+  return (Array.isArray(input) ? input : []).slice(0, 8).map((g) => ({
+    name: String(g?.name || '').slice(0, 120),
+    people: Math.max(0, Math.round(Number(g?.people) || 0)),
+    description: String(g?.description || '').slice(0, 1000),
+  }));
+}
+/** Completes the groups found in the user's leads into ideal customers, for the user to check. */
+export function askPersonas(
+  data: Data,
+  clientId: string,
+  materials: Material[],
+  groups: LeadGroup[],
+): Ask {
+  const client = clientOf(data, clientId);
+  const known = writtenSo(data, clientId);
+  if (!materials.length && !known.length && !groups.length)
+    throw new WriterError('Add your website or collect your leads first.');
+  return {
+    system: `You prepare the ideal customers of a company that will contact them on LinkedIn. The company checks every line.
+${evidence}
+The groups are counted from the company's own LinkedIn leads. They are facts about who it follows, not proof that these people buy.
+Return 1 to 4 ideal customers, best first. Keep a group only when what the company sells can matter to it; leave out the others. Without groups, use the customers the documents really support.
+name: "<job title> at <kind of company>".
+description: exactly these lines, in this order: "Company (industry, size, country):", "Role and seniority:", "Pains:", "Triggers to buy now:", "What they need to hear from us:", "Do not contact:". Take company, size, country and role from the group. When something is not known, write "To confirm" after the colon instead of guessing.
+why: one short sentence on why this customer fits what the company sells.
+group: the number of the group it comes from, or 0 when it comes from the documents only.
+Write in the main language of the documents, keeping the line labels as they are.`,
+    content: [
+      documents(materials),
+      ...known,
+      `Company: ${client.name}`,
+      groups.length
+        ? `Groups found in the leads:\n${groups
+            .map((g, i) => `${i + 1}. ${g.name}, ${g.people} people\n${g.description}`)
+            .join('\n')}`
+        : 'No leads were collected.',
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    schema: object({
+      personas: {
+        type: 'array',
+        items: object({ name: text, description: text, why: text, group: { type: 'integer' } }),
+      },
+    }),
+  };
+}
+export function readPersonas(answer: unknown, groups: LeadGroup[]): PersonaDraft[] {
+  const found = ((answer as { personas?: PersonaDraft[] })?.personas || [])
+    .filter((p) => p.name?.trim() && p.description?.trim())
+    .slice(0, 4)
+    .map((p) => ({
+      name: p.name.trim().slice(0, 120),
+      description: p.description.trim().slice(0, 4000),
+      why: (p.why || '').trim().slice(0, 300),
+      group: groups[p.group - 1] ? p.group : 0,
+    }));
+  if (!found.length) throw new WriterError('No customer could be suggested. Describe one below.');
+  return found;
+}
+
+export type SignalDraft = { id: string; name: string; weight: 1 | 3; reason: string };
+/** Which signals say that a lead is good now, for this company. The user adds the ones they want. */
+export function askSignals(
+  data: Data,
+  clientId: string,
+  materials: Material[],
+  choices: Choices,
+): Ask {
+  const client = clientOf(data, clientId);
+  const known = writtenSo(data, clientId);
+  if (!materials.length && !known.length)
+    throw new WriterError('Say what you sell first: signals are chosen from it.');
+  return {
+    system: `You choose the buying signals a company should watch among its LinkedIn leads: what tells it that a person is worth contacting now. The company decides.
+${evidence}
+signals: 3 to 6 from the list, best first. Prefer signals Campaign reads by itself over those marked by hand, unless a hand-marked one is clearly decisive for this offer. Suggest the ones about the United States only if the company sells to companies entering that market.
+own: 0 to 2 more signals in the company's own business that the list does not have, in 2 to 6 words, that a person can see on LinkedIn or on a website.
+strong: true only for the one to three that best announce a need for this offer.
+reason: one short sentence, about this company's offer and customers, without general advice.
+Write reasons and own signals in the main language of the knowledge.`,
+    content: [
+      documents(materials),
+      ...known,
+      `Company: ${client.name}`,
+      `Signals:\n${signalGroups
+        .flatMap((g) =>
+          g.signals.map(
+            (s) =>
+              `- ${s.id}: ${s.name}. ${s.hint} ${s.source === 'hand' ? 'Marked by hand.' : 'Read by Campaign.'}`,
+          ),
+        )
+        .join('\n')}`,
+      Object.keys(choices).length &&
+        `Already chosen, do not repeat: ${Object.entries(choices)
+          .map(([id, c]) => c.name || id)
+          .join(', ')}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    schema: object({
+      signals: {
+        type: 'array',
+        items: object({
+          id: { type: 'string', enum: signals.map((s) => s.id) },
+          strong: { type: 'boolean' },
+          reason: text,
+        }),
+      },
+      own: {
+        type: 'array',
+        items: object({ name: text, strong: { type: 'boolean' }, reason: text }),
+      },
+    }),
+  };
+}
+export function readSignals(answer: unknown): SignalDraft[] {
+  type Row = { id?: string; name?: string; strong?: boolean; reason?: string };
+  const a = answer as { signals?: Row[]; own?: Row[] };
+  const row = (id: string, name: string, r: Row): SignalDraft => ({
+    id,
+    name,
+    weight: r.strong ? 3 : 1,
+    reason: (r.reason || '').trim().slice(0, 300),
+  });
+  const known = new Map<string, SignalDraft>();
+  for (const r of a?.signals || []) {
+    const s = signals.find((x) => x.id === r.id);
+    if (s && !known.has(s.id)) known.set(s.id, row(s.id, s.name, r));
+  }
+  const own = (a?.own || [])
+    .filter((r) => r.name?.trim())
+    .slice(0, 2)
+    .map((r) => row('', r.name!.replace(/\s+/g, ' ').trim().slice(0, 80), r));
+  const all = [...[...known.values()].slice(0, 6), ...own];
+  if (!all.length) throw new WriterError('No signal could be suggested. Choose them yourself.');
+  return all;
 }
 
 const writable = (data: Data, campaignId: string) => {

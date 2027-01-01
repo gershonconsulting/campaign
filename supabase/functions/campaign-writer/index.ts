@@ -6,10 +6,15 @@ import {
   WriterError,
   askKnowledge,
   askMessages,
+  askPersonas,
   askPlan,
+  askSignals,
+  leadGroups,
   readKnowledge,
   readMessages,
+  readPersonas,
   readPlan,
+  readSignals,
 } from '../_shared/writer.ts';
 
 // Proposes texts only. It never edits a campaign, adds a prospect or sends anything.
@@ -76,7 +81,15 @@ Deno.serve(async (req) => {
     const { action, payload } = await req.json();
     // Asked before offering to draft a campaign: this version is installed and has its key.
     if (action === 'ready') return json({ ready: true });
-    if (!['draft-knowledge', 'write-messages', 'plan-campaign'].includes(action))
+    if (
+      ![
+        'draft-knowledge',
+        'draft-personas',
+        'suggest-signals',
+        'write-messages',
+        'plan-campaign',
+      ].includes(action)
+    )
       return json({ error: 'Unknown action' }, 400);
     const { data: workspace, error: wError } = await db
       .from('campaign_workspaces')
@@ -98,12 +111,19 @@ Deno.serve(async (req) => {
       .order('created_at');
     if (mError) throw mError;
     const materials = rows as Material[];
+    const client = String(clientId || '');
+    const groups = leadGroups(payload?.groups);
+    const choices = payload?.choices && typeof payload.choices === 'object' ? payload.choices : {};
     const ask =
       action === 'write-messages'
         ? askMessages(data, campaignId, materials)
         : action === 'plan-campaign'
-          ? askPlan(data, String(clientId || ''), String(payload?.description || ''), materials)
-          : askKnowledge(data, String(clientId || ''), materials);
+          ? askPlan(data, client, String(payload?.description || ''), materials)
+          : action === 'draft-personas'
+            ? askPersonas(data, client, materials, groups)
+            : action === 'suggest-signals'
+              ? askSignals(data, client, materials, choices)
+              : askKnowledge(data, client, materials);
 
     const { count, error: cError } = await db
       .from('campaign_audit')
@@ -125,7 +145,11 @@ Deno.serve(async (req) => {
         ? { suggestions: readMessages(data, campaignId, materials, answer) }
         : action === 'plan-campaign'
           ? { plan: readPlan(answer) }
-          : { draft: readKnowledge(answer) },
+          : action === 'draft-personas'
+            ? { personas: readPersonas(answer, groups) }
+            : action === 'suggest-signals'
+              ? { signals: readSignals(answer) }
+              : { draft: readKnowledge(answer) },
     );
   } catch (error) {
     if (error instanceof WriterError) return json({ error: error.message }, 400);

@@ -3712,8 +3712,68 @@ select.rating {
   cursor: pointer;
 }
 .onboarding-steps button.active {
+  color: #1d1d1f;
+  font-weight: 650;
+}
+.onboarding-steps button > span:last-child {
+  text-align: left;
+}
+.onboarding-steps small {
+  display: block;
+  font-size: 0.75rem;
+}
+.onboarding-steps .tone-good {
+  --step: var(--good);
+}
+.onboarding-steps .tone-near {
+  --step: var(--near);
+}
+.onboarding-steps .tone-bad {
+  --step: var(--bad);
+}
+.onboarding-steps .wizard-check {
+  flex: none;
+  border-color: var(--step, #dedee5);
+  color: var(--step, var(--muted));
+}
+.onboarding-steps .active .wizard-check {
+  background: var(--step, var(--muted));
+  color: white;
+}
+.onboarding > .panel,
+.onboarding > .settings-layout {
+  margin-bottom: 20px;
+}
+.start-form .row,
+.lead-source .row,
+.signals > .row {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.lead-source {
+  margin: 16px 0;
+}
+.signals li div .badge {
+  display: inline-block;
+  margin-left: 6px;
+}
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
   color: inherit;
   font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.report-emails form {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.report-emails .field {
+  flex: 1;
+  margin-bottom: 0;
 }
 .personas ul,
 .signals ul {
@@ -3773,7 +3833,7 @@ select.rating {
   margin-top: 20px;
 }
 .onboarding-steps small {
-  color: var(--muted);
+  color: var(--step, var(--muted));
   font-weight: 400;
 }
 

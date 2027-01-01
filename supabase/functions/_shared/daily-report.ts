@@ -129,7 +129,9 @@ export function problems(r: Report): string[] {
 }
 
 /** Gershon email subject standard: TOOL by Gershon.AI - CLIENT - What - Major elements. */
-export function subject(r: Report): string {
+export function subject(r: Report, account = ''): string {
+  // An account's name is typed by people: never let it break the line of the subject.
+  const client = account.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Gershon Consulting';
   const t = r.kpi.today;
   const parts = [
     plural(t.messages, 'message'),
@@ -138,7 +140,7 @@ export function subject(r: Report): string {
     plural(t.replies, 'reply', 'replies'),
   ];
   const warn = problems(r).length ? `⚠ ${plural(problems(r).length, 'item')} to check · ` : '';
-  return `Campaigns by Gershon.AI - Gershon Consulting - Daily report ${shortDay(r.day)} - ${warn}${parts.join(' · ')}`;
+  return `Campaigns by Gershon.AI - ${client} - Daily report ${shortDay(r.day)} - ${warn}${parts.join(' · ')}`;
 }
 
 function tile(label: string, k: { today: number; week: number; total: number }, note: string) {
@@ -175,7 +177,7 @@ const OUTCOME: Record<string, [string, string]> = {
 };
 
 /** The dashboard email. Table layout and inline styles only, so mail clients keep it. */
-export function html(r: Report, options: { test?: boolean } = {}): string {
+export function html(r: Report, options: { test?: boolean; account?: string } = {}): string {
   const { today, week, total } = r.kpi;
   const issues = problems(r);
   const pick = (key: 'invites' | 'messages' | 'accepted' | 'replies') => ({
@@ -233,9 +235,9 @@ export function html(r: Report, options: { test?: boolean } = {}): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f9;"><tr><td align="center" style="padding:18px 8px;">
 <table role="presentation" width="720" cellpadding="0" cellspacing="0" style="width:100%;max-width:720px;">
 <tr><td style="padding:0 6px 4px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td bgcolor="${BLUE}" style="border-radius:8px;padding:18px 20px;${FONT}color:#ffffff;">
-<div style="font-size:12px;opacity:.85;">Campaigns by Gershon.AI</div>
+<div style="font-size:12px;opacity:.85;">Campaigns by Gershon.AI${options.account ? ` · ${esc(options.account)}` : ''}</div>
 <div style="font-size:22px;font-weight:700;">Daily report, ${esc(shortDay(r.day))}</div>
-<div style="font-size:13px;padding-top:6px;">Sending <b>${r.engine.sending_enabled ? 'ON' : 'OFF'}</b>${r.engine.pilot_mode ? ` · Pilot mode (${r.engine.allowlist} approved names)` : ''}${sender ? ` · ${sender}` : ''}</div>
+<div style="font-size:13px;padding-top:6px;">Sending <b>${r.engine.sending_enabled ? 'ON' : 'OFF'}</b>${r.engine.pilot_mode && !options.account ? ` · Pilot mode (${r.engine.allowlist} approved names)` : ''}${sender ? ` · ${sender}` : ''}</div>
 </td></tr></table></td></tr>
 ${
   issues.length
@@ -257,7 +259,7 @@ ${box(activity || `<tr>${td('Nothing was sent today.', 'left')}</tr>`)}
 <tr><td style="padding:16px 6px 0;${FONT}font-size:12px;color:${MUTED};line-height:18px;">
 Queue: ${plural(r.queue.pending, 'action')} waiting in running campaigns${r.queue.next_at ? `, next at ${esc(clock(r.queue.next_at, r.timezone))}` : ''}. Times are New York time.<br>
 ${noTracking ? 'Acceptances and replies are not detected yet: they stay at 0 until reply detection (milestone M4) is live.<br>' : ''}
-<a href="https://campaign.gershon.ai" style="color:${BLUE};">campaign.gershon.ai</a> · Sent weekdays at 5:30 PM New York${options.test ? ' · TEST' : ''}
+<a href="https://campaign.gershon.ai" style="color:${BLUE};">campaign.gershon.ai</a> · Sent weekdays at 5:30 PM New York${options.account ? ' · Change who receives it in Settings, Reports' : ''}${options.test ? ' · TEST' : ''}
 </td></tr>
 </table></td></tr></table></body></html>`;
 }

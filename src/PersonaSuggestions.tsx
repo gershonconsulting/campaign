@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { type Data, usesRadar } from './model';
 import type { KnowledgeEditor } from './Knowledge';
-import { suggestPersonas } from './personas';
+import { type Persona, suggestPersonas } from './personas';
 import { type PersonaLeads, isLocal, personaLeads } from './store';
 import { Button, Panel } from './ui';
 
@@ -59,37 +59,54 @@ export function PersonaSuggestions({
             {found.at && `, read ${new Date(found.at).toLocaleDateString()}`}. Add the ones you
             really want, then correct them.
           </p>
-          <ul>
-            {personas.map((p) => {
-              const added = editor.k.icps.some((i) => i.name === p.name);
-              return (
-                <li key={p.name}>
-                  <div>
-                    <strong>{p.name}</strong>
-                    <span>{p.summary}</span>
-                    <small>
-                      {p.people} people, {p.share}% of your leads
-                    </small>
-                  </div>
-                  <Button
-                    disabled={added}
-                    aria-label={`${added ? 'Added' : 'Add'} ${p.name}`}
-                    onClick={() => {
-                      editor.addIcp({ name: p.name, description: p.description });
-                      notify(
-                        'Added to your ideal customers. Complete the empty lines, then confirm it.',
-                      );
-                    }}
-                  >
-                    {added ? <Check size={16} /> : <Plus size={16} />}
-                    {added ? 'Added' : 'Add'}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          <PersonaRows personas={personas} editor={editor} notify={notify} />
         </>
       )}
     </Panel>
+  );
+}
+
+export type PersonaRow = Pick<Persona, 'name' | 'description' | 'summary'> &
+  Partial<Pick<Persona, 'people' | 'share'>>;
+/** Suggested customers, each with its own Add. */
+export function PersonaRows({
+  personas,
+  editor,
+  notify,
+}: {
+  personas: PersonaRow[];
+  editor: KnowledgeEditor;
+  notify: (s: string) => void;
+}) {
+  return (
+    <ul>
+      {personas.map((p) => {
+        const added = editor.k.icps.some((i) => i.name === p.name);
+        return (
+          <li key={p.name}>
+            <div>
+              <strong>{p.name}</strong>
+              <span>{p.summary}</span>
+              {!!p.people && (
+                <small>
+                  {p.people} people, {p.share}% of your leads
+                </small>
+              )}
+            </div>
+            <Button
+              disabled={added}
+              aria-label={`${added ? 'Added' : 'Add'} ${p.name}`}
+              onClick={() => {
+                editor.addIcp({ name: p.name, description: p.description });
+                notify('Added to your ideal customers. Complete what is missing, then confirm it.');
+              }}
+            >
+              {added ? <Check size={16} /> : <Plus size={16} />}
+              {added ? 'Added' : 'Add'}
+            </Button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

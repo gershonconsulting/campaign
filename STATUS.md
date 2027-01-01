@@ -1,6 +1,20 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
+## Guided start for new users (2027-01-01, Olivier: "We collect two main information Linkedin profile and company website at first and our AI should do the help") ❌ to install and publish
+- `#onboarding` (`src/Onboarding.tsx`, rules in `src/onboarding.ts`), order set by Olivier: profile and website; customers from Sales
+  Navigator leads; Knowledge from the website; signals; Radar, report emails and people with access. Each step is red, orange or green.
+- `campaign-onboarding` reads the website (6 public pages at most, private addresses refused), the user's own profile, lead lists and up to
+  200 leads. Of a lead only job, industry, size and country leave the server. 20 reads a day per account. Sends nothing.
+- `campaign-writer`: new `draft-personas` and `suggest-signals`. Everything is a proposal: the user adds, corrects, confirms. Filled
+  sections are never replaced, so accounts prepared by Gershon keep their Knowledge and campaigns.
+- Reports: `settings.reportEmails` (5 at most). Each account gets only its own numbers, once a campaign of its own is on the sending engine.
+  The report of all accounts still goes to Gershon only (`campaign_report_targets`, `campaign_engine_report(day, workspace)`).
+- Install, in order: migration 202701010040, functions `campaign-daily-report`, `campaign-onboarding` and `campaign-writer`, then the
+  site. The new writer also switches on "Create from a description".
+- The Claude key is set: the live writer gets past its key check (400 and not 503, seen in the logs 2027-01-01).
+- ❌ Never run yet: the real Claude API, and real Sales Navigator lists (answers built from Unipile's documentation).
+
 ## The dashboard standard for every platform (2027-01-01, Olivier: "should be the norm for ALL dashboard of ALL our platform dashboards and summaries")
 - `docs/dashboard-standard/`: the rules and the master copy of `ga-dash.js`, used by 12 platforms. Nothing changes on campaign.gershon.ai itself.
 
@@ -180,7 +194,7 @@ Last updated: 2027-01-01
   connects LinkedIn from onboarding comes back to it (LinkedIn's sign-in itself returns to `#senders`).
 - ✅ Olivier's knowledge base copied from Publish 2026-12-25; every section is his to confirm.
 - ✅ Migrations 202612260002 and 003 installed 2026-12-25; functions campaign-api and campaign-writer pinned to the merge commit.
-- ❌ `ANTHROPIC_API_KEY` secret missing: drafting and message writing are off without it, the rest works.
+- ✅ `ANTHROPIC_API_KEY` is set (seen in the logs 2027-01-01).
 - ❌ The writer has only been tested with simulated answers, not against the real Claude API.
 
 ## Suggested ideal customers (2026-12-27, Olivier: "The persona feature from radar should be used also here")

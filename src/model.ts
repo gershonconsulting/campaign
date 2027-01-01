@@ -119,6 +119,10 @@ export type Data = {
     bookingLinks?: BookingLink[];
     /** LinkedIn subscription by sending account: how many invitations it allows. */
     linkedinPlans?: Record<string, LinkedInPlan>;
+    /** The first answers of a new user: their LinkedIn profile and company website. */
+    onboarding?: { linkedin: string; website: string; done?: boolean };
+    /** Who receives this account's daily report, when `digest` is on. */
+    reportEmails?: string[];
   };
   templates: { id: string; name: string; steps: Step[] }[];
   /** Value proposition and ICP, by client id. */
