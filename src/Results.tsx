@@ -4,10 +4,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   Check,
   Copy,
@@ -65,10 +67,12 @@ import {
   type FollowUp,
   type Level,
   type People,
+  type Reach,
   type ResultCampaign,
   type Results,
   type SharedDay,
 } from './results';
+import { useCountUp } from './motion';
 import { exportCsv } from './export';
 import Conversation from './Conversation';
 import { Avatar, Badge, Button, Empty, Panel, SearchBox, Select } from './ui';
@@ -859,6 +863,84 @@ function PersonMessages({ id, steps }: { id: string; steps?: SentStep[] }) {
   );
 }
 
+const REACH_TEXT: Record<Reach, string> = {
+  nothing: 'Nothing has gone out to them yet',
+  sent: 'Invited or messaged, no reply yet',
+  replied: 'They answered you',
+};
+function ReachSection({
+  kind,
+  label,
+  count,
+  total,
+  active,
+  onClick,
+}: {
+  kind: Reach;
+  label: string;
+  count: number;
+  total: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button className={`reach-section ${kind}`} aria-pressed={active} onClick={onClick}>
+      <span className="reach-name">{label}</span>
+      <strong aria-hidden="true">{n(useCountUp(count))}</strong>
+      <span className="sr-only">{n(count)}</span>
+      <span className="reach-share">{rate(count, total)} of this campaign</span>
+      <span className="reach-track" aria-hidden="true">
+        <i style={{ width: `${total ? (count / total) * 100 : 0}%` }} />
+      </span>
+      <small>{REACH_TEXT[kind]}</small>
+      <span className="reach-go">
+        {active ? 'Showing them below' : 'See these people'} <ArrowDown size={14} />
+      </span>
+    </button>
+  );
+}
+/** Where everyone in the campaign stands: red, orange, green. A click lists those people. */
+function ReachSections({
+  id,
+  refresh,
+  state,
+  choose,
+}: {
+  id: string;
+  refresh: string;
+  state: string;
+  choose: (state: Reach) => void;
+}) {
+  const [counts, setCounts] = useState<Record<Reach, number> | null>(null);
+  useEffect(() => {
+    let on = true;
+    // The list below reports a failure; here the sections just stay away.
+    campaignPeople(id, '', '', 0)
+      .then((r) => on && setCounts(r?.counts || null))
+      .catch(() => {});
+    return () => {
+      on = false;
+    };
+  }, [id, refresh]);
+  if (!counts) return null;
+  const total = counts.nothing + counts.sent + counts.replied;
+  return (
+    <div className="reach-sections" role="group" aria-label="Where everyone stands">
+      {REACH.map(([kind, label]) => (
+        <ReachSection
+          key={kind}
+          kind={kind}
+          label={label}
+          count={counts[kind]}
+          total={total}
+          active={state === kind}
+          onClick={() => choose(kind)}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function CampaignResults({
   id,
   onDuplicate,
@@ -867,7 +949,10 @@ export function CampaignResults({
   onDuplicate: (c: ResultCampaign) => void;
 }) {
   const { people } = useResults();
-  const [show, setShow] = useState('all');
+  const [show, setShow] = useState('all'),
+    [state, setState] = useState(''),
+    everyone = useRef<HTMLDivElement>(null);
+  useEffect(() => setState(''), [id]);
   return (
     <Gate>
       {(data) => {
@@ -914,6 +999,22 @@ export function CampaignResults({
               </div>
             </div>
             <p className="verdict">{verdict(c, onScreen(data).campaigns)}</p>
+            {c.source === 'campaign' && (
+              <ReachSections
+                key={id}
+                id={id}
+                refresh={data.generated_at}
+                state={state}
+                choose={(s) => {
+                  setState(s);
+                  everyone.current?.scrollIntoView({
+                    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+                      ? 'auto'
+                      : 'smooth',
+                  });
+                }}
+              />
+            )}
             <div className="stats-grid">
               <Tile
                 label="Contacts"
@@ -988,7 +1089,11 @@ export function CampaignResults({
                 />
               )}
             </Panel>
-            {c.source === 'campaign' && <Everyone id={id} />}
+            <div ref={everyone}>
+              {c.source === 'campaign' && (
+                <Everyone key={id} id={id} state={state} setState={setState} />
+              )}
+            </div>
           </>
         );
       }}
@@ -997,9 +1102,16 @@ export function CampaignResults({
 }
 
 /** Every person in a campaign run by this platform, 50 at a time. */
-function Everyone({ id }: { id: string }) {
-  const [state, setState] = useState(''),
-    [search, setSearch] = useState(''),
+function Everyone({
+  id,
+  state,
+  setState,
+}: {
+  id: string;
+  state: string;
+  setState: (state: string) => void;
+}) {
+  const [search, setSearch] = useState(''),
     [offset, setOffset] = useState(0),
     [open, setOpen] = useState(''),
     [data, setData] = useState<People | null>(null),
@@ -1018,6 +1130,7 @@ function Everyone({ id }: { id: string }) {
       clearTimeout(t);
     };
   }, [id, state, search, offset]);
+  useEffect(() => setOffset(0), [state]);
   return (
     <>
       <br />

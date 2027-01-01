@@ -1,6 +1,10 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
+## Three coloured sections on a campaign page (2027-01-01, Olivier: "great sections in 3 colors (the same)") ❌ to publish
+- Nothing (red), Sent (orange), Replied (green): a moving number, its share, and a click lists those people. Site only, no migration.
+- Colours come from the shared scale (`src/tone.ts`, `--bad`, `--near`, `--good`). `src/motion.ts` moves numbers.
+
 ## Invitations from the Admin page (2027-01-01, Olivier: "Missing the Send an invitation option", "Don't just display things, always offer an option to click on something to do something") ✅ live 2027-01-01 (PR #58)
 - "Send invitation" on each person who has not signed in, and "Send an invitation" for a new person in an existing or new account.
   The message (English or French) is shown first and can be changed; nothing leaves before Send is pressed.
