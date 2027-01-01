@@ -3214,6 +3214,41 @@ select.rating {
 .sent-steps .sent-text + .btn {
   margin-top: 8px;
 }
+.reach {
+  display: inline-block;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.reach.nothing {
+  background: #fdecea;
+  color: #b3261e;
+}
+.reach.sent {
+  background: #fff0db;
+  color: #9a5200;
+}
+.reach.replied {
+  background: #e3f6e9;
+  color: #1b7a3d;
+}
+.reach-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px 16px;
+}
+.reach-filter .reach {
+  cursor: pointer;
+}
+.reach-filter .reach:hover,
+.reach-filter .reach[aria-pressed='true'] {
+  border-color: currentColor;
+}
 .edit-text {
   display: grid;
   gap: 10px;

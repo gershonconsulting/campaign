@@ -43,6 +43,7 @@ import {
   buckets,
   conversationLink,
   daysAgo,
+  ERROR_LABEL,
   FOLLOW_UP_DAYS,
   followUpStatus,
   hasLevel,
@@ -50,6 +51,7 @@ import {
   LEVELS,
   profileUrl,
   rate,
+  REACH,
   REASON_LABEL,
   runningNow,
   shownStatus,
@@ -1012,11 +1014,34 @@ function Everyone({ id }: { id: string }) {
               onChange={(v) => (setState(v), setOffset(0))}
               options={[
                 { value: '', label: 'Every stage' },
+                ...(data?.counts ? REACH.slice(0, 2) : []).map(([value, label]) => ({
+                  value: value as string,
+                  label,
+                })),
                 ...Object.entries(STATE_LABEL).map(([value, label]) => ({ value, label })),
               ]}
             />
           </span>
         </div>
+        {data?.counts && (
+          <div className="reach-filter" role="group" aria-label="Show by status">
+            {REACH.map(([value, label]) => (
+              <button
+                key={value}
+                className={`reach ${value}`}
+                aria-pressed={state === value}
+                onClick={() => (setState(state === value ? '' : value), setOffset(0))}
+              >
+                {label} {n(data.counts![value])}
+              </button>
+            ))}
+            {state && (
+              <button className="text-btn" onClick={() => (setState(''), setOffset(0))}>
+                Show everyone
+              </button>
+            )}
+          </div>
+        )}
         {error && (
           <div className="notice" role="alert">
             People could not be loaded: {error}
@@ -1027,7 +1052,7 @@ function Everyone({ id }: { id: string }) {
             <thead>
               <tr>
                 <th>Person</th>
-                <th>Stage</th>
+                <th>Status</th>
                 <th>Invited</th>
                 <th className="num">In common</th>
                 <th>Connected</th>
@@ -1047,8 +1072,19 @@ function Everyone({ id }: { id: string }) {
                       <small>{[p.title, p.company].filter(Boolean).join(' · ').slice(0, 80)}</small>
                     </td>
                     <td>
-                      {STATE_LABEL[p.state] || p.state}
-                      {p.last_error && <small>{p.last_error}</small>}
+                      {p.status ? (
+                        <>
+                          <span className={`reach ${p.status}`}>
+                            {REACH.find(([v]) => v === p.status)?.[1]}
+                          </span>
+                          {p.status !== 'replied' && (
+                            <small>{STATE_LABEL[p.state] || p.state}</small>
+                          )}
+                        </>
+                      ) : (
+                        STATE_LABEL[p.state] || p.state
+                      )}
+                      {p.last_error && <small>{ERROR_LABEL[p.last_error] || p.last_error}</small>}
                     </td>
                     <td>{day(p.invite_sent_at)}</td>
                     <td className="num">{p.shared_connections ?? '–'}</td>

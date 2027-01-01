@@ -145,7 +145,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612260020_campaign_messages',
     '202612270010_campaign_people_in_common',
     '202612280020_campaign_personas',
-    '202701010010_campaign_person_text',
+    '202701010010_campaign_person_text_status',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -433,6 +433,34 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       'update campaign_engine.campaign_contacts set state=$1,current_step=$2,step_overrides=$3 where id=$4',
       [keep.state, keep.current_step, JSON.stringify(keep.step_overrides), ct],
     );
+  });
+
+  await t.test('everyone has one status: nothing, sent or replied', async () => {
+    const people = (state = '') => rpc('campaign_people', { p_campaign: c, p_state: state });
+    const all = await people();
+    const { nothing, sent, replied } = all.counts;
+    assert.equal(nothing + sent + replied, all.total);
+    for (const s of ['nothing', 'sent', 'replied']) {
+      const p = await people(s);
+      assert.equal(p.total, all.counts[s]);
+      assert.ok(p.rows.every((x: any) => x.status === s));
+      assert.deepEqual(p.counts, all.counts, 'the counts stay those of the campaign');
+    }
+    const add = async (state: string, invited: boolean, messaged: boolean) => {
+      const id = await v(
+        `insert into campaign_engine.campaign_contacts(workspace_id,campaign_id,linkedin_public_id,state,invite_sent_at,last_message_at)
+         values($1,$2,$3,$4,case when $5 then now() end,case when $6 then now() end) returning id v`,
+        [one.w, c, `status-${state}-${invited}`, state, invited, messaged],
+      );
+      const row = (await people()).rows.find((x: any) => x.id === id);
+      await q('delete from campaign_engine.campaign_contacts where id=$1', [id]);
+      return row.status;
+    };
+    assert.equal(await add('failed', false, false), 'nothing', 'refused before anything went out');
+    assert.equal(await add('connected', false, false), 'nothing', 'already connected');
+    assert.equal(await add('invite_sent', true, false), 'sent');
+    assert.equal(await add('finished', false, true), 'sent');
+    assert.equal(await add('replied', false, true), 'replied');
   });
 
   await t.test('follow-ups can be closed, and stay closed after a refresh', async () => {

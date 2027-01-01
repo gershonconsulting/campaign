@@ -7,6 +7,8 @@ Last updated: 2027-01-01
 - A campaign with a single message says it has no follow-up message.
 - "Edit this message" changes one person's text until it goes out (`campaign_person_text`); refused once sent, being sent or stopped.
   It never sends, resumes or reschedules. The text shared by everyone still cannot change after the start.
+- "Everyone in this campaign" gives each person one status: Nothing (red), Sent (orange: an invitation or a message went out),
+  Replied (green). Click a status to list only those people. The stage and the reason of a failure stay under it.
 - Install: migration 202701010010, then the site. Without the migration the texts show and the Edit button stays hidden.
 
 ## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ❌ to install and publish

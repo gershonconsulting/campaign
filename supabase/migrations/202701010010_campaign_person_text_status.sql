@@ -47,3 +47,31 @@ end $$;
 revoke all on function campaign_engine.text_open(campaign_engine.campaign_contacts,campaign_engine.campaign_steps) from public,anon,authenticated;
 revoke all on function public.campaign_person_text(uuid,int,text) from public,anon;
 grant execute on function public.campaign_person_text(uuid,int,text) to authenticated,service_role;
+
+-- Everyone in a campaign, each with one plain status: nothing went out, something did (an
+-- invitation or a message), or the person replied. 'nothing' and 'sent' also work as p_state.
+create function campaign_engine.reach(p_contact campaign_engine.campaign_contacts) returns text language sql immutable
+set search_path=pg_catalog,pg_temp as $$
+  select case when p_contact.state='replied' then 'replied'
+    when p_contact.last_message_at is not null or p_contact.invite_sent_at is not null then 'sent' else 'nothing' end;
+$$;
+revoke all on function campaign_engine.reach(campaign_engine.campaign_contacts) from public,anon,authenticated;
+
+create or replace function public.campaign_people(p_campaign uuid,p_state text default '',p_search text default '',p_offset int default 0) returns jsonb
+language plpgsql stable security definer set search_path=pg_catalog,campaign_engine,pg_temp as $$
+declare ws uuid:=my_workspace(); q text:=lower(btrim(coalesce(p_search,''))); begin
+  if not exists(select 1 from campaigns where id=p_campaign and workspace_id=ws) then
+    raise exception 'Unknown campaign' using errcode='42501'; end if;
+  return (with f as (select ct.*,reach(ct) status from campaign_contacts ct where ct.campaign_id=p_campaign and ct.state<>'removed'
+      and (coalesce(p_state,'')='' or ct.state=p_state or reach(ct)=p_state)
+      and (q='' or strpos(lower(ct.first_name||' '||ct.last_name||' '||ct.company),q)>0))
+    select jsonb_build_object('total',(select count(*) from f),
+      'counts',(select jsonb_build_object('nothing',count(*) filter (where r='nothing'),'sent',count(*) filter (where r='sent'),
+        'replied',count(*) filter (where r='replied')) from (select reach(ct) r from campaign_contacts ct
+        where ct.campaign_id=p_campaign and ct.state<>'removed') n),
+      'steps',coalesce((select jsonb_agg(jsonb_build_object('type',s.type,'delay_days',s.delay_days,
+        'text',coalesce(nullif(s.body,''),s.invite_note,'')) order by s.position) from campaign_steps s where s.campaign_id=p_campaign),'[]'::jsonb),
+      'rows',coalesce((select jsonb_agg(to_jsonb(x)) from (select id,btrim(first_name||' '||last_name) name,company,title,state,status,
+        linkedin_public_id slug,chat_id thread,invite_sent_at,connected_at,last_message_at,last_error,shared_connections from f
+        order by last_message_at desc nulls last,invite_sent_at desc nulls last,first_name,id limit 50 offset greatest(p_offset,0)) x),'[]'::jsonb)));
+end $$;
