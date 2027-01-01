@@ -1,7 +1,7 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
-## Invitations from the Admin page (2027-01-01, Olivier: "Missing the Send an invitation option", "Don't just display things, always offer an option to click on something to do something") ✅ migration and function installed 2027-01-01, ❌ site being published (PR #58)
+## Invitations from the Admin page (2027-01-01, Olivier: "Missing the Send an invitation option", "Don't just display things, always offer an option to click on something to do something") ✅ live 2027-01-01 (PR #58)
 - "Send invitation" on each person who has not signed in, and "Send an invitation" for a new person in an existing or new account.
   The message (English or French) is shown first and can be changed; nothing leaves before Send is pressed.
 - `campaign-invite` sends it through Resend from campaign@gershon.ai, answers go to Olivier. It runs as the signed-in person: the
