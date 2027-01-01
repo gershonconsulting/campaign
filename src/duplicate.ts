@@ -18,7 +18,18 @@ export type CampaignMessages = {
   personalised: number;
   steps: SentStep[] | null;
 };
-export type PersonMessage = { type: string; hours: number; text: string; sent_at: string | null };
+export type PersonMessage = {
+  type: string;
+  hours: number;
+  text: string;
+  sent_at: string | null;
+  /** Both missing until the database can change one person's text. */
+  position?: number;
+  editable?: boolean;
+};
+/** A step with what one person gets: when it went out, and whether the text can still change. */
+export type PersonStep = SentStep &
+  Partial<Pick<PersonMessage, 'sent_at' | 'position' | 'editable'>>;
 
 const NAMES: Record<string, string> = {
   first_name: 'firstName',
@@ -33,6 +44,19 @@ export const appVariables = (text: string) =>
       ? `{{${NAMES[name] || name} | ${fallback.trim()}}}`
       : `{{${NAMES[name] || name}}}`,
   );
+
+/** The sequence with the texts one person really gets. `messages` holds only the invitations and
+ * messages, in the same order as the steps. */
+export function personalSteps(steps: SentStep[], messages: PersonMessage[]): PersonStep[] {
+  let at = 0;
+  return steps.map((s) => {
+    if (s.type !== 'invite' && s.type !== 'message') return s;
+    const m = messages[at++];
+    return m
+      ? { ...s, text: m.text, sent_at: m.sent_at, position: m.position, editable: m.editable }
+      : s;
+  });
+}
 
 /** "after 2 hours", "after 3 days", "right away" */
 export function delay(hours: number): string {

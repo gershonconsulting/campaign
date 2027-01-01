@@ -102,9 +102,25 @@ export type PersonRow = {
   last_error: string | null;
   /** People in common with the sender; null when LinkedIn did not say. */
   shared_connections?: number | null;
+  /** Missing until the database reports it. */
+  status?: Reach;
+};
+/** Nothing went out, an invitation or a message did, or the person replied. */
+export type Reach = 'nothing' | 'sent' | 'replied';
+export const REACH: [Reach, string][] = [
+  ['nothing', 'Nothing'],
+  ['sent', 'Sent'],
+  ['replied', 'Replied'],
+];
+/** Why a person was stopped, in plain words; anything else is shown as recorded. */
+export const ERROR_LABEL: Record<string, string> = {
+  'Connection required; sequence has no invitation': 'Not a LinkedIn connection',
+  'Provider action failed': 'LinkedIn refused the request',
 };
 export type People = {
   total: number;
+  /** The whole campaign, whatever is searched or filtered. Missing until the database reports it. */
+  counts?: Record<Reach, number>;
   steps: { type: string; delay_days: number; text: string }[];
   rows: PersonRow[];
 };

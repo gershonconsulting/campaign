@@ -121,6 +121,9 @@ export const campaignMessages = (id: string) =>
 /** What one person receives, step by step. */
 export const personMessages = (id: string) =>
   read<PersonMessage[]>('campaign_person_messages', { p_contact: id });
+/** Changes the text of one person. Refused once it has gone out. */
+export const savePersonText = (id: string, position: number, text: string) =>
+  read('campaign_person_text', { p_contact: id, p_position: position, p_text: text });
 export async function markFollowUps(items: FollowUp[], done: boolean) {
   for (const source of ['campaign', 'botdog']) {
     const ids = items.filter((x) => x.source === source).map((x) => x.id);

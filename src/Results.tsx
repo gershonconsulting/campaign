@@ -16,6 +16,7 @@ import {
   Eye,
   Megaphone,
   MessageSquare,
+  Pencil,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
@@ -27,18 +28,22 @@ import {
   personMessages,
   rateReply,
   results,
+  savePersonText,
 } from './store';
 import {
   appVariables,
   delay,
+  personalSteps,
   type CampaignMessages,
   type PersonMessage,
+  type PersonStep,
   type SentStep,
 } from './duplicate';
 import {
   buckets,
   conversationLink,
   daysAgo,
+  ERROR_LABEL,
   FOLLOW_UP_DAYS,
   followUpStatus,
   hasLevel,
@@ -46,6 +51,7 @@ import {
   LEVELS,
   profileUrl,
   rate,
+  REACH,
   REASON_LABEL,
   runningNow,
   shownStatus,
@@ -582,7 +588,179 @@ const STEP_NAME: Record<string, string> = {
   message: 'Message',
   inmail: 'InMail',
 };
-/** The sequence as written, right under the campaign's name. */
+/** One sequence, step by step. `written` = the general text, with its variables; `save` = one
+ * person's texts, which can change until they go out. */
+function StepList({
+  steps,
+  written,
+  save,
+}: {
+  steps: PersonStep[];
+  written?: boolean;
+  save?: (position: number, text: string) => Promise<void>;
+}) {
+  const paths = [...new Set(steps.map((s) => s.path || ''))];
+  let message = 0;
+  const title = (s: SentStep) =>
+    s.type === 'message' ? `Message ${++message}` : STEP_NAME[s.type] || s.label || 'Other step';
+  return paths.map((path) => {
+    message = 0;
+    return (
+      <Fragment key={path}>
+        {path && <h4 className="path-title">{path}</h4>}
+        <ol className="sent-steps">
+          {steps
+            .filter((s) => (s.path || '') === path)
+            .map((s, i) => (
+              <li key={i}>
+                {s.type === 'acceptance' ? (
+                  <small className="muted">
+                    Continues only if the invitation is accepted within {Math.round(s.hours / 24)}{' '}
+                    days
+                  </small>
+                ) : (
+                  <>
+                    <strong>{title(s)}</strong>{' '}
+                    <small className="muted">
+                      {delay(s.hours)}
+                      {s.sent_at !== undefined &&
+                        ` · ${s.sent_at ? `sent ${new Date(s.sent_at).toLocaleString()}` : 'not sent yet'}`}
+                    </small>
+                    {s.subject && <p className="subject">Subject: {s.subject}</p>}
+                    {save && s.editable && s.position !== undefined ? (
+                      <EditableText text={s.text} save={(t) => save(s.position!, t)} />
+                    ) : (
+                      s.text && (
+                        <p className="sent-text">{written ? appVariables(s.text) : s.text}</p>
+                      )
+                    )}
+                    {s.type === 'invite' && !s.text && (
+                      <small className="muted"> · without a note</small>
+                    )}
+                    {s.attachment && <small className="muted">With an attached document</small>}
+                  </>
+                )}
+              </li>
+            ))}
+        </ol>
+      </Fragment>
+    );
+  });
+}
+
+function EditableText({ text, save }: { text: string; save: (t: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<string | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  if (draft === null)
+    return (
+      <>
+        {text && <p className="sent-text">{text}</p>}
+        <Button onClick={() => (setDraft(text), setError(''))}>
+          <Pencil size={14} /> {text ? 'Edit this message' : 'Add a note'}
+        </Button>
+      </>
+    );
+  const submit = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await save(draft);
+      setDraft(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="edit-text">
+      <textarea
+        aria-label="Message text"
+        rows={Math.min(14, draft.split('\n').length + 3)}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {error && (
+        <p className="notice" role="alert">
+          Not saved: {error}
+        </p>
+      )}
+      <div className="row">
+        <Button primary disabled={busy || !draft.trim() || draft === text} onClick={submit}>
+          {busy ? 'Saving…' : 'Save for this person'}
+        </Button>
+        <Button disabled={busy} onClick={() => setDraft(null)}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const PAGE = 50;
+/** The texts people really get, one person at a time. */
+function RealMessages({ id, steps }: { id: string; steps: SentStep[] }) {
+  const [at, setAt] = useState(0),
+    [page, setPage] = useState<(People & { offset: number }) | null>(null),
+    [error, setError] = useState('');
+  const offset = at - (at % PAGE),
+    person = page?.offset === offset ? page.rows[at - offset] : undefined;
+  useEffect(() => {
+    let on = true;
+    campaignPeople(id, '', '', offset)
+      .then((r) => on && r && (setPage({ ...r, offset }), setError('')))
+      .catch((e) => on && setError((e as Error).message));
+    return () => {
+      on = false;
+    };
+  }, [id, offset]);
+  return (
+    <>
+      <div className="real-person">
+        <span>
+          {person ? (
+            <>
+              What <strong>{person.name || person.slug}</strong> receives
+              <small className="muted">
+                {' '}
+                · {n(at + 1)} of {n(page!.total)}
+              </small>
+            </>
+          ) : (
+            !error && <span className="muted">Loading people…</span>
+          )}
+        </span>
+        <span className="row">
+          {person && (
+            <a
+              className="text-btn"
+              href={conversationLink(person).url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {conversationLink(person).label} <ExternalLink size={13} />
+            </a>
+          )}
+          <Button disabled={!at} onClick={() => setAt(at - 1)}>
+            Previous person
+          </Button>
+          <Button disabled={!page || at + 1 >= page.total} onClick={() => setAt(at + 1)}>
+            Next person
+          </Button>
+        </span>
+      </div>
+      {error && (
+        <div className="notice" role="alert">
+          Messages could not be loaded: {error}
+        </div>
+      )}
+      {person && <PersonMessages key={person.id} id={person.id} steps={steps} />}
+    </>
+  );
+}
+
+/** Right under the campaign's name: the texts people receive. The general text comes second when
+ * people have their own. */
 function Messages({ id }: { id: string }) {
   const [data, setData] = useState<CampaignMessages | null>(null),
     [error, setError] = useState('');
@@ -595,11 +773,7 @@ function Messages({ id }: { id: string }) {
       on = false;
     };
   }, [id]);
-  const steps = data?.steps || [],
-    paths = [...new Set(steps.map((s) => s.path || ''))];
-  let message = 0;
-  const title = (s: SentStep) =>
-    s.type === 'message' ? `Message ${++message}` : STEP_NAME[s.type] || s.label || 'Other step';
+  const steps = data?.steps || [];
   return (
     <Panel title="Messages in this campaign" className="messages-panel">
       {error && (
@@ -614,76 +788,52 @@ function Messages({ id }: { id: string }) {
       {data?.steps && !steps.length && (
         <Empty title="No messages" description="This campaign has no sequence." />
       )}
-      {!!data?.personalised && (
-        <p className="notice subtle">
-          {n(data.personalised)} {data.personalised === 1 ? 'person has' : 'people have'} their own
-          text. Click “Read” next to a name under “Everyone in this campaign”.
+      {!!steps.length &&
+        (data?.personalised ? (
+          <>
+            <RealMessages key={id} id={id} steps={steps} />
+            <details className="general-text">
+              <summary>General text, used only for people without their own</summary>
+              <StepList steps={steps} written />
+            </details>
+          </>
+        ) : (
+          <StepList steps={steps} written />
+        ))}
+      {data?.source === 'campaign' && steps.filter((s) => s.type === 'message').length === 1 && (
+        <p className="muted no-follow-up">
+          One message per person: this campaign has no follow-up message.
         </p>
       )}
-      {paths.map((path) => {
-        message = 0;
-        return (
-          <Fragment key={path}>
-            {path && <h4 className="path-title">{path}</h4>}
-            <ol className="sent-steps">
-              {steps
-                .filter((s) => (s.path || '') === path)
-                .map((s, i) => (
-                  <li key={i}>
-                    {s.type === 'acceptance' ? (
-                      <small className="muted">
-                        Continues only if the invitation is accepted within{' '}
-                        {Math.round(s.hours / 24)} days
-                      </small>
-                    ) : (
-                      <>
-                        <strong>{title(s)}</strong>{' '}
-                        <small className="muted">{delay(s.hours)}</small>
-                        {s.subject && <p className="subject">Subject: {s.subject}</p>}
-                        {s.text && <p className="sent-text">{appVariables(s.text)}</p>}
-                        {s.type === 'invite' && !s.text && (
-                          <small className="muted"> · without a note</small>
-                        )}
-                        {s.attachment && <small className="muted">With an attached document</small>}
-                      </>
-                    )}
-                  </li>
-                ))}
-            </ol>
-          </Fragment>
-        );
-      })}
     </Panel>
   );
 }
 
-/** The exact text prepared for one person. */
-function PersonMessages({ id }: { id: string }) {
+/** The exact text prepared for one person, to change until it goes out. */
+function PersonMessages({ id, steps }: { id: string; steps?: SentStep[] }) {
   const [list, setList] = useState<PersonMessage[] | null>(null),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [tick, setTick] = useState(0);
   useEffect(() => {
     let on = true;
     personMessages(id)
-      .then((r) => on && setList(r || []))
+      .then((r) => on && (setList(r || []), setError('')))
       .catch((e) => on && setError((e as Error).message));
     return () => {
       on = false;
     };
-  }, [id]);
+  }, [id, tick]);
   if (error) return <p role="alert">Messages could not be loaded: {error}</p>;
   if (!list) return <p className="muted">Loading messages…</p>;
   return (
-    <ol className="sent-steps">
-      {list.map((m, i) => (
-        <li key={i}>
-          <strong>{STEP_NAME[m.type]}</strong>{' '}
-          <small className="muted">
-            {m.sent_at ? `sent ${new Date(m.sent_at).toLocaleString()}` : 'not sent'}
-          </small>
-          <p className="sent-text">{m.text || 'Without a note'}</p>
-        </li>
-      ))}
-    </ol>
+    <StepList
+      steps={personalSteps(steps || (list as SentStep[]), list)}
+      save={async (position, text) => {
+        await savePersonText(id, position, text);
+        setList((l) => l && l.map((m) => (m.position === position ? { ...m, text } : m)));
+        setTick((x) => x + 1);
+      }}
+    />
   );
 }
 
@@ -864,11 +1014,34 @@ function Everyone({ id }: { id: string }) {
               onChange={(v) => (setState(v), setOffset(0))}
               options={[
                 { value: '', label: 'Every stage' },
+                ...(data?.counts ? REACH.slice(0, 2) : []).map(([value, label]) => ({
+                  value: value as string,
+                  label,
+                })),
                 ...Object.entries(STATE_LABEL).map(([value, label]) => ({ value, label })),
               ]}
             />
           </span>
         </div>
+        {data?.counts && (
+          <div className="reach-filter" role="group" aria-label="Show by status">
+            {REACH.map(([value, label]) => (
+              <button
+                key={value}
+                className={`reach ${value}`}
+                aria-pressed={state === value}
+                onClick={() => (setState(state === value ? '' : value), setOffset(0))}
+              >
+                {label} {n(data.counts![value])}
+              </button>
+            ))}
+            {state && (
+              <button className="text-btn" onClick={() => (setState(''), setOffset(0))}>
+                Show everyone
+              </button>
+            )}
+          </div>
+        )}
         {error && (
           <div className="notice" role="alert">
             People could not be loaded: {error}
@@ -879,7 +1052,7 @@ function Everyone({ id }: { id: string }) {
             <thead>
               <tr>
                 <th>Person</th>
-                <th>Stage</th>
+                <th>Status</th>
                 <th>Invited</th>
                 <th className="num">In common</th>
                 <th>Connected</th>
@@ -899,8 +1072,19 @@ function Everyone({ id }: { id: string }) {
                       <small>{[p.title, p.company].filter(Boolean).join(' · ').slice(0, 80)}</small>
                     </td>
                     <td>
-                      {STATE_LABEL[p.state] || p.state}
-                      {p.last_error && <small>{p.last_error}</small>}
+                      {p.status ? (
+                        <>
+                          <span className={`reach ${p.status}`}>
+                            {REACH.find(([v]) => v === p.status)?.[1]}
+                          </span>
+                          {p.status !== 'replied' && (
+                            <small>{STATE_LABEL[p.state] || p.state}</small>
+                          )}
+                        </>
+                      ) : (
+                        STATE_LABEL[p.state] || p.state
+                      )}
+                      {p.last_error && <small>{ERROR_LABEL[p.last_error] || p.last_error}</small>}
                     </td>
                     <td>{day(p.invite_sent_at)}</td>
                     <td className="num">{p.shared_connections ?? '–'}</td>
