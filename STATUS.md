@@ -1,6 +1,11 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2026-12-31
 
+## Plan: free or paid (2026-12-29, Olivier: "$200 per user per month on both platforms", "for now, all the users are free") ❌ to install and publish
+- Settings > General says whether the signed-in person is free or paid (`src/PlanPanel.tsx`, `src/billing.ts`). Everybody is free. A plan blocks nothing.
+- Switching people, payment links and Stripe are in the radar repository (docs/BILLING.md), page radar.gershon.ai/admin-billing: one
+  page for both platforms, by company. A Radar administrator sees a link to it here.
+- Install: Radar's migration 202612290003 first, then 202612290020 (`campaign_my_plan`), then the site. If the site comes first the panel stays hidden.
 ## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
 - Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site
   can be published at any time. Once it answers, Create campaign opens `#campaigns/new`: the user describes the campaign; `campaign-writer` (`plan-campaign`) drafts

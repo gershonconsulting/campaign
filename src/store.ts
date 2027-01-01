@@ -8,6 +8,7 @@ import type { EngineLive } from './live';
 import type { FollowUp, Level, People, Results } from './results';
 import type { CampaignMessages, PersonMessage } from './duplicate';
 import { linkedInEnabled, noAccess } from './signin';
+import type { Plan } from './billing';
 import { inviteToken, type Access, type Line, type Teammate, type TeamRole } from './team';
 const env = (import.meta as ImportMeta & { env: Record<string, string> }).env;
 export const supabase =
@@ -165,6 +166,7 @@ export async function openAccess(): Promise<Access> {
   return me;
 }
 
+export const myPlan = () => read<Plan>('campaign_my_plan');
 export const teamList = () => read<Teammate[]>('campaign_team_list');
 export const teamInvite = (name: string, linkedin: string, email: string, role: TeamRole) =>
   read<string>('campaign_team_invite', {

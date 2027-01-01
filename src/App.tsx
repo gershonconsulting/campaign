@@ -99,6 +99,7 @@ import { campaignProblem, knowledgeProblem } from './knowledge';
 import { Onboarding } from './Onboarding';
 import { SignalsView } from './Signals';
 import { backToOnboarding } from './LinkedInStep';
+import PlanPanel from './PlanPanel';
 import { RadarConnection } from './RadarConnection';
 import { Writer } from './Writer';
 import { DescribeCampaign, blankDescription, type Describing } from './DescribeCampaign';
@@ -1779,6 +1780,7 @@ function SettingsView({
               {data.settings.killSwitch ? 'Resume workspace sending' : 'Stop all sending'}
             </Button>
           </Panel>
+          <PlanPanel />
         </div>
       )}
       {tab === 'reports' && (
