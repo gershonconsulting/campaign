@@ -36,6 +36,7 @@ import {
   BarChart3,
   List,
   TrendingUp,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   type Data,
@@ -64,6 +65,7 @@ import {
   campaignMessages,
   openAccess,
   invited,
+  isAdmin,
   results,
   linkedInReady,
   signInWithLinkedIn,
@@ -107,6 +109,7 @@ import ConditionalWorkflow from './ConditionalWorkflow';
 import ImportDialog from './ImportDialog';
 import ProspectLists from './ProspectLists';
 import Team from './Team';
+import Admin from './Admin';
 import type { Access } from './team';
 import { exportCsv } from './export';
 type Copying = { name: string; steps: Step[]; notes: string[]; from?: Campaign };
@@ -153,6 +156,7 @@ export default function App() {
     [copying, setCopying] = useState<Copying | null>(null),
     [mobile, setMobile] = useState(false),
     [saving, setSaving] = useState(false),
+    [admin, setAdmin] = useState(false),
     [access, setAccess] = useState<Access | null>(null);
   const workspace = access?.workspace || 'Workspace';
   const revision = useRef(0),
@@ -185,6 +189,7 @@ export default function App() {
     if (!session) return;
     setLoading(true);
     setAccess(null);
+    setAdmin(false);
     setData(null);
     openAccess()
       .then(async (me) => {
@@ -196,6 +201,7 @@ export default function App() {
         latest.current = r.data;
         setData(r.data);
         writerReady().then(setCanDescribe);
+        isAdmin().then(setAdmin);
         // First visit: ask what is sold and to whom before anything else.
         if (backToOnboarding()) navigate('onboarding');
         else if (
@@ -479,6 +485,16 @@ export default function App() {
                 <span>{label}</span>
               </a>
             ))}
+            {admin && (
+              <a
+                href="#admin"
+                className={page === 'admin' ? 'active' : ''}
+                onClick={() => setMobile(false)}
+              >
+                <ShieldCheck size={19} />
+                <span>Admin</span>
+              </a>
+            )}
           </nav>
           {usesRadar(data) && (
             <div className="radar-link">
@@ -528,7 +544,9 @@ export default function App() {
                       ? 'Get started'
                       : settingsTab(page)
                         ? 'Settings'
-                        : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
+                        : page === 'admin'
+                          ? 'Admin'
+                          : navItems.find((x) => x[0] === page)?.[1] || 'Campaigns'}
                 </strong>
                 {selected && (
                   <>
@@ -594,6 +612,8 @@ export default function App() {
                 onApprove={createDescribed}
                 beforeRequest={() => pending.current}
               />
+            ) : page === 'admin' && admin ? (
+              <Admin />
             ) : page === 'reports' ? (
               <Reports />
             ) : page === 'overview' ? (

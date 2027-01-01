@@ -1,3 +1,4 @@
+import type { AdminInfo } from './admin';
 import type { TitleRow } from './overview';
 import type { PersonaLead } from './personas';
 import type { Choices, SignalLeads, SignalsInfo } from './signals';
@@ -164,6 +165,14 @@ export async function openAccess(): Promise<Access> {
   sessionStorage.removeItem(INVITE);
   return me;
 }
+
+/** Whether this login may open the Admin page. The server checks again on every read. */
+export const isAdmin = () =>
+  read<boolean>('campaign_is_admin').then(
+    (r) => r === true,
+    () => false,
+  );
+export const adminAccounts = () => read<AdminInfo>('campaign_admin_accounts');
 
 export const teamList = () => read<Teammate[]>('campaign_team_list');
 export const teamInvite = (name: string, linkedin: string, email: string, role: TeamRole) =>
