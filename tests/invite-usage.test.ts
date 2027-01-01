@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { type InviteUsage, maximum, planOf, settingLine, share } from '../src/inviteUsage.ts';
+import { rateTone, roomTone, TARGET, toneOf } from '../src/tone.ts';
 
 const usage = (o: Partial<InviteUsage> = {}) =>
   ({ limit: 25, working_days: 5, plan: null, sales_navigator: false, ...o }) as InviteUsage;
@@ -25,6 +26,20 @@ test('shares and the daily limit in words', () => {
   assert.match(settingLine(usage(), 'sales_navigator'), /at most 125 a week \(63% of/);
   assert.match(settingLine(usage({ limit: 15, working_days: 7 }), 'free'), /at most 100 a week/);
   assert.match(settingLine(usage(), 'free'), /is 25, above the estimated maximum of 20 a day/);
+});
+
+test('red is not good, orange is almost, green is the target', () => {
+  assert.deepEqual(
+    [0, 4.9, 5, 9.9, 10, 40].map((p) => toneOf(p, 10)),
+    ['bad', 'bad', 'near', 'near', 'good', 'good'],
+  );
+  assert.equal(rateTone(2, 13, TARGET.accepted), 'none', 'too few sends to judge');
+  assert.equal(rateTone(0, 0, TARGET.accepted), 'none');
+  assert.equal(rateTone(3, 58, TARGET.replied), 'near');
+  assert.equal(roomTone(4, 200), 'bad');
+  assert.equal(roomTone(125, 200), 'near');
+  assert.equal(roomTone(200, 200), 'good');
+  assert.equal(roomTone(201, 200), 'bad', 'over the maximum');
 });
 
 test('invitations used, in the database', { timeout: 180_000 }, async () => {
@@ -63,6 +78,7 @@ test('invitations used, in the database', { timeout: 180_000 }, async () => {
   await db.exec(`alter table campaign_engine.sender_accounts add column if not exists invites_hold_until timestamptz;
     create table campaign_engine.signal_checks(workspace_id uuid,finished_at timestamptz,error text);`);
   await db.exec(await sql('migrations/202701010020_campaign_invite_usage.sql'));
+  await db.exec(await sql('migrations/202701010030_campaign_invite_days.sql'));
 
   const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
   const spaces: string[] = [];
@@ -115,6 +131,12 @@ test('invitations used, in the database', { timeout: 180_000 }, async () => {
   const own = await as(1, 'select public.campaign_invite_usage() v');
   assert.equal(own.length, 1, 'only the own workspace');
   assert.deepEqual([own[0].today, own[0].week, own[0].month], [3, 13, 63]);
+  assert.equal(own[0].days.length, 30);
+  assert.deepEqual([own[0].days[29].n, own[0].days[23].n, own[0].days[0].n], [3, 10, 30]);
+  assert.equal(
+    own[0].days.reduce((t: number, x: { n: number }) => t + x.n, 0),
+    own[0].month,
+  );
   assert.equal(own[0].sales_navigator, true);
   assert.ok(own[0].hold_until);
   const other = await as(2, 'select public.campaign_invite_usage() v');

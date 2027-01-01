@@ -14,7 +14,9 @@ import {
   persons,
   totals,
 } from './admin';
+import { Rated } from './Graphs';
 import { AdminInvitationUsage } from './InviteUsage';
+import { rateTone, TARGET } from './tone';
 import { STATUS_LABEL, rate } from './results';
 import {
   adminAccounts,
@@ -246,12 +248,24 @@ export default function Admin({ notify }: { notify: (s: string) => void }) {
                         <td className="num">{n(a.invites)}</td>
                         <td className="num">
                           {n(a.accepted)}
-                          <small>{rate(a.accepted, a.invites)}</small>
+                          <small>
+                            <Rated
+                              text={rate(a.accepted, a.invites)}
+                              tone={rateTone(a.accepted, a.invites, TARGET.accepted)}
+                              target={TARGET.accepted}
+                            />
+                          </small>
                         </td>
                         <td className="num">{n(a.messages)}</td>
                         <td className="num">
                           {n(a.replies)}
-                          <small>{rate(a.replies, a.messages)}</small>
+                          <small>
+                            <Rated
+                              text={rate(a.replies, a.messages)}
+                              tone={rateTone(a.replies, a.messages, TARGET.replied)}
+                              target={TARGET.replied}
+                            />
+                          </small>
                         </td>
                         <td>{day(a.last_at)}</td>
                         <td>

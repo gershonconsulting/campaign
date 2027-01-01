@@ -1,7 +1,7 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
-## Three coloured sections on a campaign page (2027-01-01, Olivier: "great sections in 3 colors (the same)") ❌ to publish
+## Three coloured sections on a campaign page (2027-01-01, Olivier: "great sections in 3 colors (the same)") ✅ live 2027-01-01 (PR #60)
 - Nothing (red), Sent (orange), Replied (green): a moving number, its share, and a click lists those people. Site only, no migration.
 - Colours come from the shared scale (`src/tone.ts`, `--bad`, `--near`, `--good`). `src/motion.ts` moves numbers.
 
@@ -55,6 +55,14 @@ Last updated: 2027-01-01
 - Subscription: what the user picked on the Dashboard (`settings.linkedinPlans`), else Sales Navigator once a Signals search answered,
   else unknown with the lower figures. Campaign's own ceiling stays 25 a day (database check).
 - Install: migration 202701010020, then the site.
+
+## One colour scale and moving graphs (2027-01-01, Olivier: "red not good, orange almost ok, green ok", "stunning interactive graphs, make them move") ✅ live 2027-01-01 (PR 61)
+- Scale in `src/tone.ts`, colours `--good`, `--near`, `--bad` in style.css: green from the target, orange from half of it, red under that, no
+  colour below 20 sends. Proposed targets: 30% accepted, 10% replies per message, 80% of LinkedIn's room used (over the maximum is red).
+- Used on Dashboard, Summary, Personas, Reports, Admin and the campaign table. Red, orange and green no longer mean anything else in
+  graphs: invitations, messages and replies are sky, blue and violet.
+- `src/Graphs.tsx`: dials, daily columns, numbers that count up. All of it stands still with "reduce motion".
+- Migration 202701010030 installed (30 days per account).
 
 ## Booking link (2026-12-29, Olivier: "in the settings we request the user to provide us with a Calendly or a calendar or a Google Calendar option so we can have a call to action") ✅ published 2026-12-31
 - Settings > LinkedIn account asks each person who sends for their booking link (`src/BookingLinks.tsx`, rules in `src/booking.ts`).

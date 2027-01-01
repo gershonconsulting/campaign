@@ -30,6 +30,8 @@ import {
   type Results,
 } from './results';
 import { CampaignRows, day, Gate, Heading, n, Steps, useResults } from './Results';
+import { Counting, Dial } from './Graphs';
+import { ENOUGH_SENT, rateTone, TARGET, type Tone } from './tone';
 import { personaRows } from './store';
 import { Badge, Button, Empty, Panel, Select } from './ui';
 
@@ -39,40 +41,75 @@ const LINES: { key: Metric; name: string; tone: string }[] = [
   { key: 'r', name: 'Replies', tone: 's-r' },
 ];
 type Series = { name: string; tone: string; values: number[] };
-/** Lines over time. Every point can be read by pointing at it or with the keyboard. */
+/** Lines over time. They draw themselves; pointing at a day reads it, and the legend hides a line. */
 function Lines({ labels, series, label }: { labels: string[]; series: Series[]; label: string }) {
-  const max = scale(Math.max(...series.flatMap((s) => s.values), 0)),
+  const [hidden, setHidden] = useState<string[]>([]);
+  const shown = series.filter((s) => !hidden.includes(s.name)),
+    max = scale(Math.max(...shown.flatMap((s) => s.values), 0)),
     x = (i: number) => ((i + 0.5) / labels.length) * 100,
+    y = (v: number) => 100 - (v / max) * 100,
     every = Math.ceil(labels.length / 7);
+  const toggle = (name: string) =>
+    setHidden(
+      hidden.includes(name)
+        ? hidden.filter((h) => h !== name)
+        : // The last line stays.
+          shown.length > 1
+          ? [...hidden, name]
+          : hidden,
+    );
   return (
     <>
       <div className="chart-legend">
         {series.map((s) => (
-          <span key={s.name}>
+          <button
+            type="button"
+            key={s.name}
+            aria-pressed={!hidden.includes(s.name)}
+            title={`Show or hide ${s.name.toLowerCase()}`}
+            onClick={() => toggle(s.name)}
+          >
             <i className={s.tone} />
             {s.name}
-          </span>
+          </button>
         ))}
       </div>
       <div className="chart trend" role="group" aria-label={label}>
         <Grid max={max} />
         <div className="chart-bars line-chart">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-            {series.map((s) => (
-              <polyline
-                key={s.name}
-                className={s.tone}
-                points={s.values.map((v, i) => `${x(i)},${100 - (v / max) * 100}`).join(' ')}
-              />
-            ))}
+          <svg
+            key={`${labels.length} ${labels[0]}`}
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {shown.map((s) => {
+              const points = s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+              return (
+                <g key={s.name}>
+                  <polygon
+                    className={s.tone}
+                    points={`${x(0)},100 ${points} ${x(labels.length - 1)},100`}
+                  />
+                  <polyline className={s.tone} points={points} />
+                </g>
+              );
+            })}
           </svg>
           {labels.map((l, i) => (
             <Hover
               key={i}
               title={l}
               left={i > labels.length / 2}
-              rows={series.map((s) => [s.tone, s.name, s.values[i]])}
+              rows={shown.map((s) => [s.tone, s.name, s.values[i]])}
             >
+              {shown.map((s) => (
+                <em
+                  key={s.name}
+                  className={`dot ${s.tone}`}
+                  style={{ bottom: `${100 - y(s.values[i])}%` }}
+                />
+              ))}
               {i % every === 0 && <small>{l}</small>}
             </Hover>
           ))}
@@ -95,7 +132,13 @@ function Bars({ labels, series, label }: { labels: string[]; series: Series; lab
             left={i > labels.length / 2}
             rows={[[series.tone, series.name, series.values[i]]]}
           >
-            <i className={series.tone} style={{ height: `${(series.values[i] / max) * 100}%` }} />
+            <i
+              className={`rise ${series.tone}`}
+              style={{
+                height: `${(series.values[i] / max) * 100}%`,
+                animationDelay: `${(i * 400) / labels.length}ms`,
+              }}
+            />
             {i % every === 0 && <small>{l}</small>}
           </Hover>
         ))}
@@ -163,7 +206,9 @@ function Kpi({
 }) {
   return (
     <a className={`kpi ${tone}`} href={href}>
-      <strong>{value}</strong>
+      <strong>
+        <Counting text={value} />
+      </strong>
       <span>{label}</span>
       <small>{sub}</small>
     </a>
@@ -176,14 +221,14 @@ function Leaders({
   rows,
   empty,
 }: {
-  rows: { id: string; name: string; share: number; text: string; href: string }[];
+  rows: { id: string; name: string; share: number; text: string; href: string; tone?: Tone }[];
   empty: string;
 }) {
   if (!rows.length) return <p className="muted">{empty}</p>;
   return (
     <div className="leaders">
       {rows.map((r) => (
-        <a key={r.id} href={r.href} title={r.name}>
+        <a key={r.id} href={r.href} title={r.name} className={r.tone && `tone-${r.tone}`}>
           <span>{r.name}</span>
           <i>
             <b style={{ width: `${Math.round(r.share * 100)}%` }} />
@@ -201,7 +246,8 @@ const successRows = (list: ResultCampaign[]) =>
     .map((c) => ({
       id: c.id,
       name: c.name,
-      share: c.messages ? c.replies / c.messages : 0,
+      share: c.messages ? Math.min(c.replies / c.messages / 0.2, 1) : 0,
+      tone: rateTone(c.replies, c.messages, TARGET.replied),
       text: c.messages
         ? `${rate(c.replies, c.messages)} · ${n(c.replies)} of ${n(c.messages)}`
         : c.invites
@@ -233,7 +279,12 @@ const all = (list: ResultCampaign[]) =>
   );
 
 const FIT = [...LEVELS, 'Not rated'] as const;
-const FIT_COLOR = { High: '#059669', Medium: '#3b82f6', Low: '#f59e0b', 'Not rated': '#cbd5e1' };
+const FIT_COLOR = {
+  High: 'var(--good-fill)',
+  Medium: 'var(--near-fill)',
+  Low: 'var(--bad-fill)',
+  'Not rated': '#cbd5e1',
+};
 function fitCounts(people: FollowUp[]) {
   return FIT.map((level) => ({
     level,
@@ -241,35 +292,126 @@ function fitCounts(people: FollowUp[]) {
   }));
 }
 function FitRing({ people }: { people: FollowUp[] }) {
-  const counts = fitCounts(people);
+  const counts = fitCounts(people),
+    [on, setOn] = useState('');
+  const shown = counts.find((c) => c.level === on);
   let from = 0;
-  const parts = counts.map(({ level, count }) => {
-    const start = from;
-    from += (count / (people.length || 1)) * 100;
-    return `${FIT_COLOR[level]} ${start}% ${from}%`;
-  });
   return (
     <>
-      <div
-        className="ring"
-        role="img"
-        aria-label={counts.map((c) => `${c.level}: ${c.count}`).join(', ')}
-        style={people.length ? { background: `conic-gradient(${parts.join(',')})` } : undefined}
-      >
+      <a className="ring" href="#inbox" aria-label="Open the follow-ups">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle className="ring-track" cx="50" cy="50" r="40" pathLength="100" />
+          {counts.map(({ level, count }, i) => {
+            const size = (count / (people.length || 1)) * 100,
+              start = from;
+            from += size;
+            return (
+              count > 0 && (
+                <circle
+                  key={level}
+                  className={on && on !== level ? 'dim' : ''}
+                  cx="50"
+                  cy="50"
+                  r="40"
+                  pathLength="100"
+                  strokeDasharray={`${Math.max(size - 0.6, 0.4)} 100`}
+                  strokeDashoffset={-start}
+                  style={{ stroke: FIT_COLOR[level], animationDelay: `${i * 160}ms` }}
+                  onMouseEnter={() => setOn(level)}
+                  onMouseLeave={() => setOn('')}
+                />
+              )
+            );
+          })}
+        </svg>
         <span>
-          <strong>{n(people.length)}</strong>
-          replied
+          <strong>
+            <Counting text={n(shown ? shown.count : people.length)} />
+          </strong>
+          {shown ? (shown.level === 'Not rated' ? 'not rated' : `${shown.level} fit`) : 'replied'}
         </span>
-      </div>
+      </a>
       <div className="chart-legend ring-legend">
         {counts.map((c) => (
-          <span key={c.level}>
+          <span key={c.level} onMouseEnter={() => setOn(c.level)} onMouseLeave={() => setOn('')}>
             <i style={{ background: FIT_COLOR[c.level] }} />
             {c.level} · {n(c.count)}
           </span>
         ))}
       </div>
     </>
+  );
+}
+
+/** Accepted invitations and replies against their targets. Choosing a dial lists its campaigns. */
+function ResultDials({
+  list,
+  total: t,
+}: {
+  list: ResultCampaign[];
+  total: ReturnType<typeof all>;
+}) {
+  const [which, setWhich] = useState<'accepted' | 'replied'>('replied');
+  const kinds = {
+    accepted: { label: 'Invitations accepted', part: 'accepted', whole: 'invites' },
+    replied: { label: 'Replies per message', part: 'replies', whole: 'messages' },
+  } as const;
+  const { part, whole, label } = kinds[which],
+    target = TARGET[which],
+    rows = list
+      .filter((c) => c[whole])
+      .sort((a, b) => b[whole] - a[whole])
+      .slice(0, 6)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        share: Math.min(c[part] / c[whole] / ((target * 2) / 100), 1),
+        tone: rateTone(c[part], c[whole], target),
+        text: `${rate(c[part], c[whole])} · ${n(c[part])} of ${n(c[whole])}`,
+        href: link(c),
+      }));
+  const dial = (key: 'accepted' | 'replied', got: number, sent: number) => {
+    const goal = TARGET[key],
+      tone = rateTone(got, sent, goal),
+      missing = Math.ceil((sent * goal) / 100) - got;
+    return (
+      <Dial
+        label={kinds[key].label}
+        percent={sent ? (got / sent) * 100 : 0}
+        text={rate(got, sent)}
+        target={goal}
+        full={goal * 2}
+        tone={tone}
+        detail={`${n(got)} of ${n(sent)} · target ${goal}%`}
+        more={
+          tone === 'none'
+            ? `Judged from ${ENOUGH_SENT} sends`
+            : missing > 0
+              ? `${n(missing)} more to reach the target`
+              : 'The target is reached'
+        }
+        selected={which === key}
+        onSelect={() => setWhich(key)}
+      />
+    );
+  };
+  return (
+    <Panel title="Results: reached and target" action={<Hint>all campaigns, all time</Hint>}>
+      <div className="result-dials">
+        <div className="dials">
+          {dial('accepted', t.a, t.i)}
+          {dial('replied', t.r, t.m)}
+        </div>
+        <div>
+          <h3>
+            {label} <Hint>per campaign, most sent first</Hint>
+          </h3>
+          <div className="with-target" key={which}>
+            <Leaders rows={rows} empty="Nothing sent yet." />
+          </div>
+        </div>
+      </div>
+    </Panel>
   );
 }
 
@@ -394,7 +536,7 @@ export function Dashboard({ children, usage }: { children?: ReactNode; usage?: R
                       : 'no messages sent yet'
                   }
                   href="#summary"
-                  tone="good"
+                  tone={`tone-${rateTone(running.replies, running.messages, TARGET.replied)}`}
                 />
                 <Kpi
                   value={n(t.i)}
@@ -407,13 +549,13 @@ export function Dashboard({ children, usage }: { children?: ReactNode; usage?: R
                   label="Accepted"
                   sub={`${n(t.a)} of ${n(t.i)}`}
                   href="#summary"
+                  tone={`tone-${rateTone(t.a, t.i, TARGET.accepted)}`}
                 />
                 <Kpi
                   value={n(t.r)}
                   label="Replies"
                   sub={`+${n(week.r)} in 7 days`}
                   href="#growth"
-                  tone="info"
                 />
                 <Kpi
                   value={n(todo.length)}
@@ -424,6 +566,7 @@ export function Dashboard({ children, usage }: { children?: ReactNode; usage?: R
                 />
               </div>
               {usage}
+              <ResultDials list={data.campaigns} total={t} />
               <div className="two wide">
                 <Panel
                   title="Daily activity"
@@ -511,11 +654,11 @@ function Stage({
   figures,
   children,
 }: {
-  tone: 'green' | 'orange' | 'blue';
+  tone: 'sky' | 'blue' | 'violet';
   title: string;
   text: string;
   link: [string, string];
-  figures: [string, string, string?][];
+  figures: [string, string, string?, Tone?][];
   children: ReactNode;
 }) {
   return (
@@ -530,9 +673,11 @@ function Stage({
         </a>
       </header>
       <div className="kpis">
-        {figures.map(([value, label, sub]) => (
-          <div className="kpi" key={label}>
-            <strong>{value}</strong>
+        {figures.map(([value, label, sub, rated]) => (
+          <div className={`kpi ${rated ? `tone-${rated}` : ''}`} key={label}>
+            <strong>
+              <Counting text={value} />
+            </strong>
             <span>{label}</span>
             {sub && <small>{sub}</small>}
           </div>
@@ -571,14 +716,19 @@ export function Summary({ navigate }: { navigate: (p: string) => void }) {
           return (
             <div className="overview">
               <Stage
-                tone="green"
+                tone="sky"
                 title="1 · Campaigns"
                 text="What you run, and how many people it covers."
                 link={['Manage campaigns', '#campaigns']}
                 figures={[
                   [n(running.list.length), 'Running now', `of ${n(data.campaigns.length)}`],
                   [n(running.scheduled), 'Scheduled', 'start later'],
-                  [running.success, 'Success rate, running', 'replies per message'],
+                  [
+                    running.success,
+                    'Success rate, running',
+                    'replies per message',
+                    rateTone(running.replies, running.messages, TARGET.replied),
+                  ],
                   [n(t.people), 'People in campaigns'],
                   [n(t.active), 'In progress', 'contacted, no end yet'],
                 ]}
@@ -589,14 +739,19 @@ export function Summary({ navigate }: { navigate: (p: string) => void }) {
                 <Leaders rows={successRows(running.list)} empty="No campaign is running." />
               </Stage>
               <Stage
-                tone="orange"
+                tone="blue"
                 title="2 · Invitations"
                 text="People you asked to connect, and who said yes."
                 link={['See growth', '#growth']}
                 figures={[
                   [n(t.i), 'Invitations sent'],
                   [n(week.i), 'In the last 7 days', `${n(today.i)} today`],
-                  [rate(t.a, t.i), 'Accepted', `${n(t.a)} of ${n(t.i)}`],
+                  [
+                    rate(t.a, t.i),
+                    'Accepted',
+                    `${n(t.a)} of ${n(t.i)}`,
+                    rateTone(t.a, t.i, TARGET.accepted),
+                  ],
                   [
                     common.average,
                     'People in common',
@@ -613,14 +768,19 @@ export function Summary({ navigate }: { navigate: (p: string) => void }) {
                 />
               </Stage>
               <Stage
-                tone="blue"
+                tone="violet"
                 title="3 · Conversations"
                 text="Messages sent, and the people who answered."
                 link={['Manage follow-ups', '#inbox']}
                 figures={[
                   [n(t.m), 'Messages sent', `${n(week.m)} in the last 7 days`],
                   [n(t.r), 'Replies', `${n(week.r)} in the last 7 days`],
-                  [rate(t.r, t.m), 'Success rate, all campaigns', 'replies per message'],
+                  [
+                    rate(t.r, t.m),
+                    'Success rate, all campaigns',
+                    'replies per message',
+                    rateTone(t.r, t.m, TARGET.replied),
+                  ],
                   [n(todo), 'To follow up', `replied in the last ${FOLLOW_UP_DAYS} days`],
                 ]}
               >
@@ -745,7 +905,9 @@ export function Growth() {
                   [n(f.average), `Average per active ${grain}`, ''],
                 ].map(([value, label, sub]) => (
                   <div className="kpi" key={label}>
-                    <strong>{value}</strong>
+                    <strong>
+                      <Counting text={value} />
+                    </strong>
                     <span>{label}</span>
                     <small>{sub}</small>
                   </div>
@@ -782,9 +944,10 @@ export function Growth() {
 }
 
 const VERDICT: Record<CampaignPersona['verdict'], [string, string, string]> = {
-  replies: ['replied', 'Replies', 'People in this role answer you.'],
+  // The colour of "Replies" comes from the rate itself.
+  replies: ['tone-good', 'Replies', 'People in this role answer you.'],
   silent: [
-    'paused',
+    'tone-bad',
     'No reply yet',
     'Enough messages went out and nobody answered: try another text.',
   ],
@@ -865,7 +1028,11 @@ function PersonaList({ rows, campaigns }: { rows: TitleRow[]; campaigns: ResultC
         ))}
       </div>
       {d.personas.map((p) => {
-        const [tone, title, text] = VERDICT[p.verdict];
+        const [fixed, title, text] = VERDICT[p.verdict],
+          tone =
+            p.verdict === 'replies'
+              ? `tone-${rateTone(p.replied, p.messages, TARGET.replied)}`
+              : fixed;
         return (
           <Panel
             key={p.name}
