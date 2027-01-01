@@ -114,8 +114,7 @@ export const REACH: [Reach, string][] = [
 ];
 /** Why a person was stopped, in plain words; anything else is shown as recorded. */
 export const ERROR_LABEL: Record<string, string> = {
-  'Connection required; sequence has no invitation':
-    'Not connected with you on LinkedIn, and this campaign sends no invitation',
+  'Connection required; sequence has no invitation': 'Not a LinkedIn connection',
   'Provider action failed': 'LinkedIn refused the request',
 };
 export type People = {
