@@ -1,3 +1,5 @@
+import { inviteUrl, type TeamRole } from './team.ts';
+
 /** Every account of the platform. Shapes match campaign_admin_accounts(). */
 export type AdminUser = {
   name: string | null;
@@ -9,10 +11,15 @@ export type AdminUser = {
   last_sign_in_at: string | null;
   last_seen_at: string | null;
   signed_in: boolean;
+  /** Their unused invitation, when they have one. */
+  invitation: string | null;
+  invite_sent_at: string | null;
 };
 export type AdminAccount = {
   id: string;
   name: string;
+  /** The administrator's own account: its campaigns open in the app. */
+  mine: boolean;
   /** "Stop all sending" is on. */
   stopped: boolean;
   users: AdminUser[];
@@ -31,6 +38,27 @@ export type AdminAccount = {
   messages: number;
   replies: number;
   last_at: string | null;
+};
+export type AdminCampaign = {
+  id: string;
+  /** Started on the sending engine; otherwise still a draft in the app. */
+  engine: boolean;
+  name: string;
+  status: string;
+  contacts: number;
+  invites: number;
+  messages: number;
+  replies: number;
+  steps: { type: string; text: string }[];
+};
+export type Invitation = {
+  id: string;
+  name: string;
+  email: string | null;
+  role: TeamRole;
+  account: string;
+  token: string;
+  sent_at: string | null;
 };
 export type AdminInfo = { generated_at: string; accounts: AdminAccount[] };
 /** One person, whatever the number of logins they use. */
@@ -102,4 +130,47 @@ export function totals(accounts: AdminAccount[]) {
     messages: add((a) => a.messages),
     replies: add((a) => a.replies),
   };
+}
+
+export type Language = 'en' | 'fr';
+/** The invitation as proposed; it can be changed before it is sent. */
+export function invitationText(p: Invitation, campaigns: number, origin: string, lang: Language) {
+  const first = p.name.split(' ')[0],
+    link = inviteUrl(origin, p.token),
+    helper = p.role === 'followup';
+  return lang === 'fr'
+    ? {
+        subject: `Campaign by Gershon.AI - ${p.account} - Votre invitation - ${p.name}`,
+        text: `Bonjour ${first},
+
+${
+  helper
+    ? `Vous pouvez maintenant aider au suivi des réponses de ${p.account} dans Campaign.`
+    : `Votre compte Campaign pour ${p.account} est prêt. Campaign envoie pour vous vos invitations et vos relances LinkedIn.${campaigns ? ' Votre première campagne est déjà préparée.' : ''}`
+}
+
+1. Ouvrez votre lien personnel : ${link}
+2. Connectez-vous avec votre propre compte LinkedIn.
+
+${helper ? '' : 'Rien ne part de votre compte LinkedIn tant que vous n’avez pas vérifié les messages et lancé la campagne. '}Le lien est personnel et fonctionne pour un seul compte LinkedIn.
+
+Olivier`,
+      }
+    : {
+        subject: `Campaign by Gershon.AI - ${p.account} - Your invitation - ${p.name}`,
+        text: `Hi ${first},
+
+${
+  helper
+    ? `You can now help with the follow-ups of ${p.account} in Campaign.`
+    : `Your Campaign account for ${p.account} is ready. Campaign sends your LinkedIn invitations and follow-ups for you.${campaigns ? ' Your first campaign is already prepared.' : ''}`
+}
+
+1. Open your personal link: ${link}
+2. Sign in with your own LinkedIn account.
+
+${helper ? '' : 'Nothing is sent from your LinkedIn account until you have checked the messages and started the campaign. '}The link is personal and works for one LinkedIn account.
+
+Olivier`,
+      };
 }

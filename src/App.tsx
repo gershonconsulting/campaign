@@ -614,7 +614,7 @@ export default function App() {
                 beforeRequest={() => pending.current}
               />
             ) : page === 'admin' && admin ? (
-              <Admin />
+              <Admin notify={notify} />
             ) : page === 'reports' ? (
               <Reports />
             ) : page === 'overview' ? (

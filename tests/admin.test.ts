@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { campaignLine, linkedInOf, persons, totals, type AdminAccount } from '../src/admin.ts';
+import {
+  campaignLine,
+  invitationText,
+  linkedInOf,
+  persons,
+  totals,
+  type AdminAccount,
+} from '../src/admin.ts';
+import { inviteHtml, inviteProblem } from '../supabase/functions/_shared/invite.ts';
 
 const user = (name: string, email: string, role: string, seen: string | null) =>
   ({ name, email, role, last_seen_at: seen, last_sign_in_at: seen, signed_in: !!seen }) as any;
@@ -32,6 +40,36 @@ test('LinkedIn is shown for its own person only', () => {
     campaignLine({ total: 4, running: 1, scheduled: 0, draft: 2, paused: 1, completed: 0 }),
     '2 drafts · 1 paused',
   );
+});
+
+test('an invitation keeps its personal link, in both languages', () => {
+  const origin = 'https://campaign.gershon.ai',
+    token = 'a1'.repeat(32),
+    link = `${origin}/?invite=${token}`;
+  const p = {
+    id: 'x',
+    name: 'Fake Person',
+    email: 'f@example.com',
+    account: 'One & Co',
+    token,
+  } as any;
+  for (const role of ['full', 'followup'])
+    for (const lang of ['en', 'fr'] as const) {
+      const { subject, text } = invitationText({ ...p, role }, 1, origin, lang);
+      assert.equal(inviteProblem(subject, text, link), '');
+      const html = inviteHtml(text, link);
+      assert.ok(html.includes(`<a href="${link}"`) && html.includes('One &amp; Co'));
+    }
+  assert.doesNotMatch(
+    invitationText({ ...p, role: 'full' }, 0, origin, 'en').text,
+    /first campaign/,
+  );
+  const ok = `Hello ${link}`;
+  assert.match(inviteProblem('S', 'Hello', link), /personal link/);
+  assert.match(inviteProblem('S', `${ok} ${origin}/?invite=${'b2'.repeat(32)}`, link), /link/);
+  assert.match(inviteProblem('S\r\nBcc: x', ok, link), /subject/);
+  assert.match(inviteProblem('S', ok + 'x'.repeat(5000), link), /too long|link/);
+  assert.ok(!inviteHtml(`<script>1</script> ${link}`, link).includes('<script>'));
 });
 
 test('the Admin page in the database', { timeout: 180_000 }, async () => {
@@ -64,6 +102,7 @@ test('the Admin page in the database', { timeout: 180_000 }, async () => {
     '202612250010_campaign_team',
     '202612260007_campaign_hidden',
     '202701010001_campaign_admin',
+    '202701010002_campaign_admin_invite',
   ])
     await db.exec(await sql(`migrations/${m}.sql`));
 
@@ -239,4 +278,68 @@ test('the Admin page in the database', { timeout: 180_000 }, async () => {
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.ok(!JSON.stringify(info).includes(token));
   assert.ok(!JSON.stringify(info).includes('token'));
+
+  // Invitations: only the platform administrator, for every function.
+  const waiting = await v(`select id v from public.campaign_team where name='Waiting Person'`);
+  const calls = [
+    `public.campaign_admin_campaigns('${client}')`,
+    `public.campaign_admin_invitation('${waiting}')`,
+    `public.campaign_admin_invitation_email('${waiting}','z@example.com')`,
+    `public.campaign_admin_invitation_sent('${waiting}')`,
+    `public.campaign_admin_invite('${client}','','New','https://linkedin.com/in/new','n@example.com','full')`,
+  ];
+  for (const call of calls) {
+    for (const n of [3, 4, 5])
+      await assert.rejects(as(n, `select ${call} v`), /administrator only/);
+    await assert.rejects(as('anon', `select ${call} v`), /permission denied/);
+  }
+  assert.equal(c.users[2].invitation, waiting);
+  assert.deepEqual([g.mine, c.mine], [true, false]);
+  const one = await as(1, `select ${calls[1]} v`);
+  assert.deepEqual([one.account, one.email, one.token], ['Client One', 'w@example.com', token]);
+  await as(1, `select ${calls[2]} v`);
+  await assert.rejects(
+    as(1, `select public.campaign_admin_invitation_email('${waiting}','not an email') v`),
+    /valid email/,
+  );
+  await as(1, `select ${calls[3]} v`);
+  const row = (await as(1, read)).accounts
+    .flatMap((x: any) => x.users)
+    .find((x: any) => x.invitation === waiting);
+  assert.equal(row.email, 'z@example.com');
+  assert.ok(row.invite_sent_at);
+
+  const added = await as(1, `select ${calls[4]} v`);
+  assert.equal(
+    await v('select workspace_id v from public.campaign_team where id=$1', [added]),
+    client,
+  );
+  await assert.rejects(as(1, `select ${calls[4]} v`), /already has access/);
+  const fresh = (account: string) =>
+    as(
+      1,
+      `select public.campaign_admin_invite(null,'${account}','Boss','https://linkedin.com/in/boss','b@example.com','full') v`,
+    );
+  await assert.rejects(fresh('client one'), /exists already/);
+  await assert.rejects(fresh(' '), /name of the new account/);
+  await fresh('Client Two');
+  const two = (await as(1, read)).accounts.find((x: any) => x.name === 'Client Two');
+  assert.deepEqual([two.stopped, two.users.length], [true, 1], 'a new account starts stopped');
+
+  const mine = await as(1, `select public.campaign_admin_campaigns('${ours}') v`);
+  assert.deepEqual(
+    mine.map((x: any) => [x.status, x.engine, x.contacts, x.messages, x.replies]).sort(),
+    [
+      ['draft', false, 1, 0, 0],
+      ['running', true, 2, 1, 1],
+      ['scheduled', true, 2, 0, 0],
+    ],
+  );
+  assert.deepEqual(mine.find((x: any) => x.status === 'running').steps, [
+    { type: 'message', text: 'Hello' },
+  ]);
+  // Once signed in, the invitation and its code are out of reach.
+  await q('update public.campaign_team set user_id=$1 where id=$2', [id(1), waiting]);
+  assert.equal(await as(1, `select ${calls[1]} v`), null);
+  await assert.rejects(as(1, `select ${calls[2]} v`), /already signed in/);
 });
