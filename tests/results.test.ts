@@ -145,6 +145,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     '202612260020_campaign_messages',
     '202612270010_campaign_people_in_common',
     '202612280020_campaign_personas',
+    '202701010010_campaign_person_text',
   ])
     await db.exec(
       await readFile(new URL(`../supabase/migrations/${m}.sql`, import.meta.url), 'utf8'),
@@ -373,6 +374,67 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     assert.equal((await rpc('campaign_messages', { p_campaign: c })).personalised, 1);
   });
 
+  await t.test("one person's text can change until it goes out", async () => {
+    const edit = (text: string, position = 0) =>
+      rpc('campaign_person_text', { p_contact: ct, p_position: position, p_text: text });
+    const first = async () => (await rpc('campaign_person_messages', { p_contact: ct }))[0];
+    const keep = (
+      await q(
+        'select state,current_step,step_overrides from campaign_engine.campaign_contacts where id=$1',
+        [ct],
+      )
+    )[0];
+    await q(
+      "update campaign_engine.campaign_contacts set state='queued',current_step=-1 where id=$1",
+      [ct],
+    );
+    assert.deepEqual([(await first()).position, (await first()).editable], [0, true]);
+    await edit('  Bonne année Fake1 !\nhttps://youtu.be/x  ');
+    assert.equal((await first()).text, 'Bonne année Fake1 !\nhttps://youtu.be/x');
+    await assert.rejects(edit(' \n '), /Write a text/);
+    await assert.rejects(edit('Hi {{first_name}}'), /real words/);
+    await assert.rejects(edit('x', 9), /no longer/);
+    for (const [state, step] of [
+      ['messaging', 0],
+      ['removed', -1],
+      ['replied', -1],
+    ]) {
+      await q('update campaign_engine.campaign_contacts set state=$1,current_step=$2 where id=$3', [
+        state,
+        step,
+        ct,
+      ]);
+      assert.equal((await first()).editable, false);
+      await assert.rejects(edit('Too late'), /no longer/);
+    }
+    // The sender has started on it: LinkedIn may already have the old text.
+    await q(
+      "update campaign_engine.campaign_contacts set state='connected',current_step=-1 where id=$1",
+      [ct],
+    );
+    assert.equal((await first()).editable, true);
+    const [act] = await q(
+      `insert into campaign_engine.campaign_actions(workspace_id,campaign_id,contact_id,sender_account_id,type,step_id,scheduled_for,status,idempotency_key)
+       select ct.workspace_id,c.id,ct.id,c.sender_account_id,'message',s.id,now(),'claimed','edit-race' from campaign_engine.campaign_contacts ct
+       join campaign_engine.campaigns c on c.id=ct.campaign_id join campaign_engine.campaign_steps s on s.campaign_id=c.id and s.position=0
+       where ct.id=$1 returning id,workspace_id,sender_account_id`,
+      [ct],
+    );
+    await q(
+      `insert into campaign_engine.dispatch_intents(workspace_id,action_id,contact_id,sender_account_id,type,provider_id,body_sha256,counter_date)
+       values($1,$2,$3,$4,'message','fake','x',current_date)`,
+      [act.workspace_id, act.id, ct, act.sender_account_id],
+    );
+    await assert.rejects(edit('Too late'), /no longer/);
+    await q('delete from campaign_engine.dispatch_intents where action_id=$1', [act.id]);
+    await q('delete from campaign_engine.campaign_actions where id=$1', [act.id]);
+    assert.match((await first()).text, /Bonne année/, 'a refused edit changes nothing');
+    await q(
+      'update campaign_engine.campaign_contacts set state=$1,current_step=$2,step_overrides=$3 where id=$4',
+      [keep.state, keep.current_step, JSON.stringify(keep.step_overrides), ct],
+    );
+  });
+
   await t.test('follow-ups can be closed, and stay closed after a refresh', async () => {
     let f = await rpc('campaign_followups');
     assert.deepEqual(
@@ -451,6 +513,10 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
     for (const id of [c, old])
       await assert.rejects(rpc('campaign_messages', { p_campaign: id }), /Unknown campaign/);
     await assert.rejects(rpc('campaign_person_messages', { p_contact: ct }), /Unknown person/);
+    await assert.rejects(
+      rpc('campaign_person_text', { p_contact: ct, p_position: 0, p_text: 'x' }),
+      /Unknown person/,
+    );
     await as(randomUUID());
     for (const f of ['campaign_results', 'campaign_followups', 'campaign_personas'])
       await assert.rejects(rpc(f), /membership/);
@@ -471,6 +537,7 @@ test('campaign results in the database', { timeout: 180_000 }, async (t) => {
       'campaign_personas()',
       'campaign_messages(uuid)',
       'campaign_person_messages(uuid)',
+      'campaign_person_text(uuid,integer,text)',
     ])
       assert.deepEqual([await may('anon', f), await may('authenticated', f)], [false, true]);
     assert.equal(await may('anon', 'campaign_results()'), false);

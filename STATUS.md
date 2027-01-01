@@ -1,6 +1,14 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
+## Real messages on campaign pages (2027-01-01, Olivier: "the messages are not correct and the drip messages are not displayed"; "always offer an option to click on something to do something") ❌ to install and publish
+- When people have their own text, "Messages in this campaign" shows what each person receives (Previous / Next person) and
+  the general text is folded under it. Without personal texts nothing changes.
+- A campaign with a single message says it has no follow-up message.
+- "Edit this message" changes one person's text until it goes out (`campaign_person_text`); refused once sent, being sent or stopped.
+  It never sends, resumes or reschedules. The text shared by everyone still cannot change after the start.
+- Install: migration 202701010010, then the site. Without the migration the texts show and the Edit button stays hidden.
+
 ## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ❌ to install and publish
 - Manage > Admin (`src/Admin.tsx`, rules in `src/admin.ts`): every account with its campaigns, running ones and results, and every
   user with account, access, sign-in and LinkedIn connection. Read only.

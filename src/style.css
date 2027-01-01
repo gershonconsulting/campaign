@@ -3190,6 +3190,41 @@ select.rating {
   gap: 12px;
   margin-bottom: 18px;
 }
+.real-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.general-text {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.general-text summary {
+  cursor: pointer;
+  color: #6b6b73;
+  font-size: 0.8125rem;
+}
+.general-text[open] summary {
+  margin-bottom: 14px;
+}
+.sent-steps .sent-text + .btn {
+  margin-top: 8px;
+}
+.edit-text {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.edit-text textarea {
+  width: 100%;
+}
+.no-follow-up {
+  margin-top: 16px;
+}
 .sent-steps {
   margin: 0;
   padding-left: 20px;
