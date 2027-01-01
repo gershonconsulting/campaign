@@ -1,6 +1,9 @@
 # STATUS — campaign.gershon.ai
 Last updated: 2027-01-01
 
+## The dashboard standard for every platform (2027-01-01, Olivier: "should be the norm for ALL dashboard of ALL our platform dashboards and summaries")
+- `docs/dashboard-standard/`: the rules and the master copy of `ga-dash.js`, used by 12 platforms. Nothing changes on campaign.gershon.ai itself.
+
 ## Three coloured sections on a campaign page (2027-01-01, Olivier: "great sections in 3 colors (the same)") ✅ live 2027-01-01 (PR #60)
 - Nothing (red), Sent (orange), Replied (green): a moving number, its share, and a click lists those people. Site only, no migration.
 - Colours come from the shared scale (`src/tone.ts`, `--bad`, `--near`, `--good`). `src/motion.ts` moves numbers.
