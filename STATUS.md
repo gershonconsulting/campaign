@@ -1,5 +1,19 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-31
+Last updated: 2027-01-01
+
+## One tree for every campaign (2027-01-01, Olivier: "a tree with cases on all campaigns : Not Connected > invitation sent > waiting > etc... or Connected > Message") ❌ built and tested on branch claude/case-tree, not installed
+- LinkedIn's answer to the profile lookup picks the side (`campaign_contacts.side`); a step has a `side` too, or none = everyone.
+  Not connected: invitation, wait, message, follow-ups; not accepted = it stops. Connected: message, follow-ups.
+- Campaigns without sides behave as before. The New Year campaigns (84 to 88) stay 1st level only, without a tree.
+- `campaign_engine_add_side` adds the missing side to a running campaign. People already started keep their sequence.
+- A campaign that opens with a message keeps the message share of lookups even when it can also invite (`lookup_lane`).
+- The Radar feed takes people already connected only when the campaign has a Connected side.
+- App: two columns in Sequence, "Separate people already connected" for an older draft; new drafts start with both sides.
+- Known limit: before a first message to somebody already connected, Campaign does not check for a conversation in progress
+  (one read per person, and Unipile allows 100 a day). Same as today for message-only campaigns.
+- Install, in this order, outside sending hours: migration 202701010001, `campaign-api`, the site (an older `campaign-api` would
+  send both sides to everyone), then `campaign_engine_add_side` per campaign with the texts Olivier approved (not kept here: public repo).
+- Migrations 202612270030 and 040 were installed on 2026-12-27 but missing from this branch; added here.
 
 ## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
 - Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site

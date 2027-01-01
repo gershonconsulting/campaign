@@ -31,10 +31,12 @@ import {
 import {
   appVariables,
   delay,
+  pathOf,
   type CampaignMessages,
   type PersonMessage,
   type SentStep,
 } from './duplicate';
+import { sideLabels } from './model';
 import {
   buckets,
   conversationLink,
@@ -596,7 +598,7 @@ function Messages({ id }: { id: string }) {
     };
   }, [id]);
   const steps = data?.steps || [],
-    paths = [...new Set(steps.map((s) => s.path || ''))];
+    paths = [...new Set(steps.map(pathOf))];
   let message = 0;
   const title = (s: SentStep) =>
     s.type === 'message' ? `Message ${++message}` : STEP_NAME[s.type] || s.label || 'Other step';
@@ -627,7 +629,7 @@ function Messages({ id }: { id: string }) {
             {path && <h4 className="path-title">{path}</h4>}
             <ol className="sent-steps">
               {steps
-                .filter((s) => (s.path || '') === path)
+                .filter((s) => pathOf(s) === path)
                 .map((s, i) => (
                   <li key={i}>
                     {s.type === 'acceptance' ? (
@@ -672,6 +674,8 @@ function PersonMessages({ id }: { id: string }) {
   }, [id]);
   if (error) return <p role="alert">Messages could not be loaded: {error}</p>;
   if (!list) return <p className="muted">Loading messages…</p>;
+  // Both sides are listed until LinkedIn has told us which one applies.
+  const both = new Set(list.map((m) => m.side).filter(Boolean)).size > 1;
   return (
     <ol className="sent-steps">
       {list.map((m, i) => (
@@ -680,6 +684,9 @@ function PersonMessages({ id }: { id: string }) {
           <small className="muted">
             {m.sent_at ? `sent ${new Date(m.sent_at).toLocaleString()}` : 'not sent'}
           </small>
+          {both && m.side && (
+            <small className="muted"> · if {sideLabels[m.side].toLowerCase()}</small>
+          )}
           <p className="sent-text">{m.text || 'Without a note'}</p>
         </li>
       ))}

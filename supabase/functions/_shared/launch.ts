@@ -1,5 +1,8 @@
 import {
   type Data,
+  type Side,
+  hasSides,
+  sideSteps,
   normalizeUrl,
   renderVariables,
   stepLabels,
@@ -56,8 +59,23 @@ export function compileCampaign(data: Data, campaignId: string) {
   const texts: { position: number; body: string }[] = [];
   let hours = 0,
     acceptDays = 21;
-  for (const step of campaign.steps) {
-    if (step.type === 'end') break;
+  // Common steps, then each side. A side's waits start from its own first step.
+  const tree = hasSides(campaign.steps);
+  const order = tree
+    ? ([undefined, 'new', 'connected'] as (Side | undefined)[]).flatMap((side) =>
+        sideSteps(campaign.steps, side),
+      )
+    : campaign.steps;
+  let side: Side | undefined;
+  for (const step of order) {
+    if (step.type === 'end') {
+      if (tree) continue;
+      break;
+    }
+    if (step.side !== side) {
+      side = step.side;
+      hours = 0;
+    }
     if (step.type === 'wait') {
       hours += step.hours;
       continue;
@@ -79,6 +97,7 @@ export function compileCampaign(data: Data, campaignId: string) {
     const position = steps.length;
     steps.push({
       type: step.type,
+      ...(step.side ? { side: step.side } : {}),
       delay_days: Math.min(365, Math.round(hours / 24)),
       // Never sent: every contact carries its own text for this position.
       body: step.type === 'message' ? 'Hi {{first_name|there}}' : '',

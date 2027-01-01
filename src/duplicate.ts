@@ -1,4 +1,12 @@
-import { newStep, uid, type Campaign, type Data, type Step } from './model.ts';
+import {
+  newStep,
+  sideLabels,
+  uid,
+  type Campaign,
+  type Data,
+  type Side,
+  type Step,
+} from './model.ts';
 
 /** One step of a campaign as it was written, whichever tool ran it. */
 export type SentStep = {
@@ -6,6 +14,8 @@ export type SentStep = {
   /** Wait before the step; for "acceptance", how long the invitation stays open. */
   hours: number;
   text: string;
+  /** Who the step is for; missing or null = everyone. */
+  side?: Side | null;
   subject?: string;
   label?: string;
   attachment?: boolean;
@@ -18,7 +28,13 @@ export type CampaignMessages = {
   personalised: number;
   steps: SentStep[] | null;
 };
-export type PersonMessage = { type: string; hours: number; text: string; sent_at: string | null };
+export type PersonMessage = {
+  side?: Side | null;
+  type: string;
+  hours: number;
+  text: string;
+  sent_at: string | null;
+};
 
 const NAMES: Record<string, string> = {
   first_name: 'firstName',
@@ -26,6 +42,9 @@ const NAMES: Record<string, string> = {
   Country: 'country',
   City: 'city',
 };
+/** The heading a step is shown under: its side of the tree, or the side path it is on. */
+export const pathOf = (s: SentStep) => s.path || (s.side ? sideLabels[s.side] : '');
+
 /** {{first_name|there}} -> {{firstName | there}} */
 export const appVariables = (text: string) =>
   text.replace(/\{\{\s*([^{}|]+?)\s*(?:\|([^{}]*))?\}\}/g, (_m, name: string, fallback?: string) =>
@@ -45,28 +64,31 @@ export function delay(hours: number): string {
 /** Written steps -> an editable sequence, and what could not be carried over. */
 export function editableSteps(m: CampaignMessages): { steps: Step[]; notes: string[] } {
   const all = m.steps || [],
-    main = all.filter((s) => !s.path),
+    // Common steps first, then one side after the other.
+    main = [null, 'new', 'connected'].flatMap((side) =>
+      all.filter((s) => !s.path && (s.side || null) === side),
+    ),
     steps: Step[] = [],
     notes: string[] = [];
-  const wait = (hours: number) => hours > 0 && steps.push({ ...newStep('wait'), hours });
+  const add = (s: SentStep, step: Step) => steps.push(s.side ? { ...step, side: s.side } : step);
   main.forEach((s, i) => {
     if (s.type === 'other') {
       notes.push(`The step "${s.label || 'Other'}" does not exist here and was left out.`);
       return;
     }
     if (s.type === 'acceptance') {
-      steps.push({ ...newStep('acceptance'), hours: s.hours || 336 });
+      add(s, { ...newStep('acceptance'), hours: s.hours || 336 });
       return;
     }
-    wait(s.hours);
-    steps.push({
+    if (s.hours > 0) add(s, { ...newStep('wait'), hours: s.hours });
+    add(s, {
       ...newStep(s.type),
       body: appVariables(s.text),
       ...(s.type === 'inmail' ? { subject: appVariables(s.subject || '') } : {}),
     });
     if (s.attachment) notes.push('The attached document is not copied.');
     if (s.type === 'invite' && main[i + 1]?.type !== 'acceptance')
-      steps.push({ ...newStep('acceptance'), hours: (m.accept_days || 14) * 24 });
+      add(s, { ...newStep('acceptance'), hours: (m.accept_days || 14) * 24 });
   });
   steps.push(newStep('end'));
   const paths = [...new Set(all.map((s) => s.path).filter(Boolean))];

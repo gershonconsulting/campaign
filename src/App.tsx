@@ -1395,7 +1395,10 @@ function CreateCampaign({
           <div className="template-preview">
             {(data.templates.find((t) => t.id === template)?.steps || templateSteps(template)).map(
               (s, i) => (
-                <span key={i}>{stepLabels[s.type]}</span>
+                <span key={i}>
+                  {stepLabels[s.type]}
+                  {s.side === 'connected' && ' (already connected)'}
+                </span>
               ),
             )}
           </div>

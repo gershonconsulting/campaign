@@ -1535,6 +1535,33 @@ td strong {
   width: 12px;
   right: 6px;
 }
+.side-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  width: 100%;
+}
+.side-columns h4 {
+  font-size: 0.75rem;
+  text-align: center;
+  color: #6b6b75;
+}
+.side-columns .step-card small {
+  white-space: normal;
+}
+.sequence-layout.with-sides {
+  grid-template-columns: minmax(420px, 1.6fr) minmax(280px, 1fr);
+}
+@media (max-width: 1100px) {
+  .sequence-layout.with-sides {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .side-columns {
+    grid-template-columns: 1fr;
+  }
+}
 .branch-row {
   display: flex;
   justify-content: space-between;

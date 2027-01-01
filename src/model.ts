@@ -5,8 +5,11 @@ import { bookingProblem, type BookingLink } from './booking.ts';
 export type Status = 'Draft' | 'Running' | 'Paused' | 'Completed' | 'Archived';
 export type StepType =
   'visit' | 'invite' | 'acceptance' | 'wait' | 'message' | 'inmail' | 'company' | 'react' | 'end';
+/** Who a step is for: people already connected, or people who are not yet. None = everyone. */
+export type Side = 'connected' | 'new';
 export type Step = {
   id: string;
+  side?: Side;
   type: StepType;
   hours: number;
   body: string;
@@ -161,11 +164,59 @@ export function newStep(type: StepType): Step {
     noBranch: 'end',
   };
 }
+export const sideLabels: Record<Side, string> = {
+  new: 'Not connected yet',
+  connected: 'Already connected',
+};
+export const sideSteps = (steps: Step[], side?: Side) => steps.filter((s) => s.side === side);
+export const hasSides = (steps: Step[]) => steps.some((s) => s.side);
+/**
+ * Turns one sequence into the tree: what comes before the invitation stays common, the rest
+ * is for people not connected yet, and people already connected get their own messages.
+ */
+export function splitSides(steps: Step[]): Step[] {
+  if (hasSides(steps)) return steps;
+  const body = steps.filter((s) => s.type !== 'end'),
+    at = body.findIndex((s) => s.type === 'invite');
+  const first = body.findIndex((s) => s.type !== 'visit'),
+    cut = at >= 0 ? at : first < 0 ? body.length : first,
+    common = body.slice(0, cut),
+    rest = body.slice(cut);
+  const known = { ...newStep('message'), body: KNOWN };
+  const to = (side: Side, list: Step[]) => list.map((s) => ({ ...s, side }));
+  const sides =
+    at >= 0
+      ? [...to('new', rest), ...to('connected', [known])]
+      : [
+          ...to('new', [newStep('invite'), newStep('acceptance'), newStep('message')]),
+          ...to('connected', rest.length ? rest : [known]),
+        ];
+  return [...common, ...sides, newStep('end')];
+}
+const KNOWN =
+  'Hi {{firstName | there}}, we have been connected here for a while. How are things at {{company | your company}}?';
+/** Why a tree cannot run, or ''. */
+function sidesProblem(steps: Step[]): string {
+  const first = steps.findIndex((s) => s.side);
+  if (first < 0) return '';
+  if (steps.slice(first).some((s) => !s.side && s.type !== 'end'))
+    return 'Steps for everyone must come before the two sides.';
+  if (steps.slice(0, first).some((s) => s.type !== 'visit'))
+    return 'Only a profile visit can come before the two sides.';
+  if (sideSteps(steps, 'connected').some((s) => ['invite', 'acceptance'].includes(s.type)))
+    return 'People already connected cannot be invited. Remove that step from their side.';
+  const fresh = sideSteps(steps, 'new');
+  const invite = fresh.findIndex((s) => s.type === 'invite'),
+    message = fresh.findIndex((s) => s.type === 'message');
+  if (message >= 0 && (invite < 0 || invite > message))
+    return 'People not connected yet need an invitation before their first message.';
+  return '';
+}
 export function templateSteps(name: string): Step[] {
   if (name === 'Message connections') return [newStep('visit'), newStep('message'), newStep('end')];
   if (name === 'Invite only')
     return [newStep('visit'), newStep('invite'), newStep('acceptance'), newStep('end')];
-  return [
+  return splitSides([
     newStep('visit'),
     newStep('invite'),
     newStep('acceptance'),
@@ -177,7 +228,7 @@ export function templateSteps(name: string): Step[] {
       body: 'Hi {{firstName | there}}, just following up. Is this relevant to your work at {{company | your company}}?',
     },
     newStep('end'),
-  ];
+  ]);
 }
 export function normalizeUrl(input: string): string {
   try {
@@ -308,6 +359,8 @@ export function validateCampaign(c: Campaign, d: Data) {
     errors.push('Daily invitation cap must be between 1 and 40.');
   if (!c.steps.length || c.steps.at(-1)?.type !== 'end')
     errors.push('Finish the sequence with an End step.');
+  const sides = sidesProblem(c.steps);
+  if (sides) errors.push(sides);
   const booking = bookingProblem(d, c);
   if (booking) errors.push(booking);
   for (const s of c.steps) {
