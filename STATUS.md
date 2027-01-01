@@ -1,5 +1,13 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2026-12-31
+Last updated: 2027-01-01
+
+## Admin page (2027-01-01, Olivier: "an Admin section where I can see our current users", "With the number of campaigns in place, running and some stats") ❌ to install and publish
+- Manage > Admin (`src/Admin.tsx`, rules in `src/admin.ts`): every account with its campaigns, running ones and results, and every
+  user with account, access, sign-in and LinkedIn connection. Read only.
+- Opens only for the logins in `campaign_engine.platform_admins`. A role inside a workspace, even owner, never opens it. The menu
+  asks `campaign_is_admin()`; `campaign_admin_accounts()` checks again. Invitation codes are never returned.
+- Counts only what Campaign sent: no earlier campaigns, no hidden ones. Owner logins with the same name show as one person.
+- Install: migration 202701010001, then `supabase/ops/install-admin.sql`, then the site. Without the migration the menu item stays hidden.
 
 ## Campaigns from a description (2026-12-26, asked by Olivier) ✅ merged and tested, ❌ not switched on
 - Until the writer has its key, Create campaign keeps opening the templates (`writerReady` in `src/store.ts`), so the site

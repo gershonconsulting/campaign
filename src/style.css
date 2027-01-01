@@ -4151,3 +4151,9 @@ polyline.s-r {
   margin-top: 12px;
   overflow-wrap: anywhere;
 }
+.admin-panel {
+  margin-bottom: 24px;
+}
+.admin-panel td {
+  padding-block: 14px;
+}
