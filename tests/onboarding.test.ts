@@ -291,12 +291,15 @@ test('each report holds one account only, and goes where that account asked', as
   ]);
   const all = await v('select campaign_engine_report() v');
   assert.equal(all.campaigns.length, 3);
-  const own = await v(`select campaign_engine_report(null,'${id(2)}') v`);
+  const own = await v(`select campaign_account_report(null,'${id(2)}') v`);
   assert.deepEqual(
     [own.campaigns.map((c: any) => c.name), own.senders.map((s: any) => s.label)],
     [['Campaign 2'], ['Sender 2']],
   );
+  // Without an account it is empty, never the report of all accounts.
+  assert.deepEqual((await v('select campaign_account_report(null,null) v')).campaigns, []);
   await db.exec('set role authenticated');
   await assert.rejects(db.query('select campaign_report_targets()'), /permission denied/);
   await assert.rejects(db.query('select campaign_engine_report()'), /permission denied/);
+  await assert.rejects(db.query('select campaign_account_report(null,null)'), /permission denied/);
 });

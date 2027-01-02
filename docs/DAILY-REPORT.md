@@ -15,6 +15,8 @@ A feature of campaign.gershon.ai itself (not a Claude scheduled task).
 ## Parts
 - `public.campaign_engine_report(p_day date)`: read-only SQL, service role only
   (migration `202612170004_campaign_daily_report.sql`). Days are New York calendar days.
+- `public.campaign_account_report(p_day date, p_workspace uuid)`: the same report for one account
+  (migration `202701010040_campaign_client_reports.sql`). Change both together.
 - `supabase/functions/_shared/daily-report.ts`: pure renderer (subject, problems, HTML).
 - `supabase/functions/campaign-daily-report`: endpoint. POST with the scheduler header
   `x-campaign-cron-secret`. Body, all optional: `{"day":"YYYY-MM-DD","send":false,"test":true}`.

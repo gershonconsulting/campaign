@@ -1,7 +1,7 @@
 # STATUS — campaign.gershon.ai
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
-## Guided start for new users (2027-01-01, Olivier: "We collect two main information Linkedin profile and company website at first and our AI should do the help") ❌ to install and publish
+## Guided start for new users (2027-01-01, Olivier: "We collect two main information Linkedin profile and company website at first and our AI should do the help") ✅ live 2027-01-01 (PR #62), each account's own report: see below
 - `#onboarding` (`src/Onboarding.tsx`, rules in `src/onboarding.ts`), order set by Olivier: profile and website; customers from Sales
   Navigator leads; Knowledge from the website; signals; Radar, report emails and people with access. Each step is red, orange or green.
 - `campaign-onboarding` reads the website (6 public pages at most, private addresses refused), the user's own profile, lead lists and up to
@@ -9,11 +9,11 @@ Last updated: 2027-01-01
 - `campaign-writer`: new `draft-personas` and `suggest-signals`. Everything is a proposal: the user adds, corrects, confirms. Filled
   sections are never replaced, so accounts prepared by Gershon keep their Knowledge and campaigns.
 - Reports: `settings.reportEmails` (5 at most). Each account gets only its own numbers, once a campaign of its own is on the sending engine.
-  The report of all accounts still goes to Gershon only (`campaign_report_targets`, `campaign_engine_report(day, workspace)`).
-- Install, in order: migration 202701010040, functions `campaign-daily-report`, `campaign-onboarding` and `campaign-writer`, then the
-  site. The new writer also switches on "Create from a description".
-- The Claude key is set: the live writer gets past its key check (400 and not 503, seen in the logs 2027-01-01).
-- ❌ Never run yet: the real Claude API, and real Sales Navigator lists (answers built from Unipile's documentation).
+  The report of all accounts still goes to Gershon only (`campaign_report_targets`, `campaign_engine_report()`); `campaign_account_report(day, workspace)` is the same report
+  for one account. Migration 202701010040 only adds. A change to one report must be made to both.
+- ❌ to install: migration 202701010040, then `campaign-daily-report`. Everything else is live, "Create from a description" too.
+- ✅ Run live on Gershon's own account 2027-01-01: website, profile, lead lists, 200 saved leads, AI personas and AI signals.
+- ❌ Not run live yet: a value proposition drafted from a website for an empty account, and a new user's first sign-in.
 
 ## The dashboard standard for every platform (2027-01-01, Olivier: "should be the norm for ALL dashboard of ALL our platform dashboards and summaries")
 - `docs/dashboard-standard/`: the rules and the master copy of `ga-dash.js`, used by 12 platforms. Nothing changes on campaign.gershon.ai itself.

@@ -43,10 +43,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   let sent = 0,
     failed = 0;
   for (const target of targets) {
-    const { data, error } = await db.rpc('campaign_engine_report', {
-      p_day: day,
-      p_workspace: target.workspace,
-    });
+    const { data, error } = target.workspace
+      ? await db.rpc('campaign_account_report', { p_day: day, p_workspace: target.workspace })
+      : await db.rpc('campaign_engine_report', { p_day: day });
     if (error || !data) {
       console.error('Campaign daily report: database read failed');
       failed++;
