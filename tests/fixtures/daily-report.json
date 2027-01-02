@@ -1,0 +1,13 @@
+{"day":"2026-12-17","timezone":"America/New_York","generated_at":"2026-12-17T22:30:04+00:00",
+"engine":{"allowlist":5,"pilot_mode":true,"sending_enabled":true},
+"kpi":{"today":{"invites":2,"messages":3,"accepted":1,"replies":1,"refused":2,"ambiguous":0,"contacted":5},
+"week":{"invites":6,"messages":7,"accepted":2,"replies":1,"refused":2,"ambiguous":0,"contacted":11},
+"total":{"invites":8,"messages":9,"accepted":2,"replies":1,"refused":2,"ambiguous":1,"contacted":14}},
+"queue":{"next_at":"2026-12-18T14:05:00+00:00","overdue":0,"pending":2},
+"trend":[{"date":"2026-12-11","invites":0,"replies":0,"accepted":0,"messages":0},{"date":"2026-12-12","invites":0,"replies":0,"accepted":0,"messages":0},{"date":"2026-12-13","invites":0,"replies":0,"accepted":0,"messages":0},{"date":"2026-12-14","invites":2,"replies":0,"accepted":0,"messages":1},{"date":"2026-12-15","invites":1,"replies":0,"accepted":1,"messages":2},{"date":"2026-12-16","invites":1,"replies":0,"accepted":0,"messages":1},{"date":"2026-12-17","invites":2,"replies":1,"accepted":1,"messages":3}],
+"errors":[{"type":"invite","error":"Provider rate limited","person":"Test <Person>","campaign":"Pilot A"}],
+"senders":[{"label":"Sender One","status":"active","invite_limit":5,"invites_today":2,"message_limit":5,"paused_reason":null,"messages_today":3}],
+"activity":[{"at":"2026-12-17T16:36:11+00:00","type":"invite","person":"Test <Person>","reason":"errors/too_many_requests","status":"not_sent","company":"Acme & Co","campaign":"Pilot A"},
+{"at":"2026-12-17T17:25:02+00:00","type":"message","person":"Jane Doe","reason":null,"status":"sent","company":"Example Ltd","campaign":"Intro B"}],
+"campaigns":[{"name":"Intro B","failed":0,"status":"running","invited":0,"next_at":"2026-12-18T14:05:00+00:00","pending":2,"replied":1,"waiting":2,"accepted":0,"contacts":5,"finished":3,"messaged":3,"sent_today":3,"started_at":"2026-12-17T17:23:19+00:00"},
+{"name":"Pilot A","failed":0,"status":"paused","invited":4,"next_at":null,"pending":5,"replied":0,"waiting":1,"accepted":2,"contacts":5,"finished":0,"messaged":0,"sent_today":2,"started_at":"2026-12-17T16:23:30+00:00"}]}
